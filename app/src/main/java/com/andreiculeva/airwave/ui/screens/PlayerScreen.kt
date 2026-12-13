@@ -1,5 +1,6 @@
 package com.andreiculeva.airwave.ui.screens
 
+import androidx.compose.material.icons.rounded.MoreVert
 import com.andreiculeva.airwave.ui.components.statusLabel
 import com.andreiculeva.airwave.R
 import androidx.compose.ui.res.stringResource
@@ -141,6 +142,9 @@ fun PlayerScreen(onClose: () -> Unit) {
                         (if (station.homepage.isNotBlank()) "\n${station.homepage}" else "")
                     context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))
                 }) { Icon(Icons.Rounded.Share, stringResource(R.string.share), tint = onBg) }
+                IconButton(onClick = { StationMenu.open(station) }) {
+                    Icon(Icons.Rounded.MoreVert, stringResource(R.string.settings), tint = onBg)
+                }
             }
 
             Spacer(Modifier.weight(0.6f))

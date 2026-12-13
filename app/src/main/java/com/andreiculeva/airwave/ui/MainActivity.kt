@@ -197,6 +197,10 @@ fun AirwaveRoot() {
         }
     }
     BackHandler(enabled = showPlayer) { showPlayer = false }
+
+    // station options (long-press on any station, or the menu in the player)
+    val menuStation by com.andreiculeva.airwave.ui.screens.StationMenu.target.collectAsState()
+    menuStation?.let { com.andreiculeva.airwave.ui.screens.StationOptionsSheet(it) { com.andreiculeva.airwave.ui.screens.StationMenu.close() } }
 }
 
 private val androidx.navigation.NavDestination.hierarchy: Sequence<androidx.navigation.NavDestination>

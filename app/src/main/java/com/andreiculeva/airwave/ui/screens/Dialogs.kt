@@ -38,6 +38,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.collectAsState
+import androidx.compose.material.icons.rounded.Clear
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import kotlinx.coroutines.launch
 import com.andreiculeva.airwave.AirwaveApp
 import com.andreiculeva.airwave.data.Station
@@ -79,43 +83,84 @@ fun AddStationDialog(onDismiss: () -> Unit) {
     )
 }
 
+/** Which station's options sheet is open (long-press anywhere, or the menu in the player). */
+object StationMenu {
+    val target = kotlinx.coroutines.flow.MutableStateFlow<Station?>(null)
+    fun open(station: Station) { target.value = station }
+    fun close() { target.value = null }
+}
+
+/** Station options as a bottom sheet: the name is kept short, so the options always fit. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-fun FavoriteOptionsDialog(station: Station, onDismiss: () -> Unit) {
+fun StationOptionsSheet(station: Station, onDismiss: () -> Unit) {
     val lib = AirwaveApp.graph.library
+    val favorites by lib.favorites.collectAsState()
+    val isFavorite = favorites.any { it.uuid == station.uuid }
+    val current = favorites.firstOrNull { it.uuid == station.uuid } ?: station
     var renaming by remember { mutableStateOf(false) }
     var changingLogo by remember { mutableStateOf(false) }
-    var newName by remember { mutableStateOf(station.name) }
     val uriHandler = LocalUriHandler.current
-    if (changingLogo) {
-        LogoDialog(station, onDismiss)
-        return
+
+    if (changingLogo) { LogoDialog(current, onDismiss); return }
+    if (renaming) { RenameDialog(current, onDismiss) { renaming = false }; return }
+
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(bottom = 24.dp)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                com.andreiculeva.airwave.ui.components.StationArtwork(current, 52.dp)
+                Spacer(Modifier.width(16.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(current.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    if (current.subtitle.isNotBlank()) {
+                        Text(current.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    }
+                }
+            }
+            androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            Column(Modifier.padding(horizontal = 20.dp)) {
+                if (isFavorite) {
+                    OptionRow(Icons.Rounded.ArrowUpward, stringResource(R.string.move_up)) { lib.moveFavorite(station.uuid, -1); onDismiss() }
+                    OptionRow(Icons.Rounded.ArrowDownward, stringResource(R.string.move_down)) { lib.moveFavorite(station.uuid, 1); onDismiss() }
+                } else {
+                    OptionRow(Icons.Rounded.FavoriteBorder, stringResource(R.string.add_favorite)) { lib.toggleFavorite(current); onDismiss() }
+                }
+                if (lib.isSaved(station.uuid)) OptionRow(Icons.Rounded.Edit, stringResource(R.string.rename)) { renaming = true }
+                OptionRow(Icons.Rounded.Image, stringResource(R.string.change_logo)) { changingLogo = true }
+                if (current.homepage.startsWith("http")) {
+                    OptionRow(Icons.Rounded.Public, stringResource(R.string.open_website)) { runCatching { uriHandler.openUri(current.homepage) }; onDismiss() }
+                }
+                if (isFavorite) {
+                    OptionRow(Icons.Rounded.Delete, stringResource(R.string.remove_favorite)) { lib.removeFavorite(station.uuid); onDismiss() }
+                }
+            }
+        }
     }
-    if (renaming) {
-        AlertDialog(
-            onDismissRequest = onDismiss,
-            title = { Text(stringResource(R.string.rename)) },
-            text = { OutlinedTextField(newName, { newName = it }, singleLine = true, modifier = Modifier.fillMaxWidth()) },
-            confirmButton = { TextButton(onClick = { lib.renameFavorite(station.uuid, newName); onDismiss() }) { Text(stringResource(R.string.save)) } },
-            dismissButton = { TextButton(onClick = { renaming = false }) { Text(stringResource(R.string.back)) } },
-        )
-        return
-    }
+}
+
+@Composable
+private fun RenameDialog(station: Station, onDismiss: () -> Unit, onBack: () -> Unit) {
+    var newName by remember { mutableStateOf(station.name) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(station.name) },
+        title = { Text(stringResource(R.string.rename)) },
         text = {
-            Column {
-                OptionRow(Icons.Rounded.ArrowUpward, stringResource(R.string.move_up)) { lib.moveFavorite(station.uuid, -1); onDismiss() }
-                OptionRow(Icons.Rounded.ArrowDownward, stringResource(R.string.move_down)) { lib.moveFavorite(station.uuid, 1); onDismiss() }
-                OptionRow(Icons.Rounded.Edit, stringResource(R.string.rename)) { renaming = true }
-                OptionRow(Icons.Rounded.Image, stringResource(R.string.change_logo)) { changingLogo = true }
-                if (station.homepage.startsWith("http")) {
-                    OptionRow(Icons.Rounded.Public, stringResource(R.string.open_website)) { runCatching { uriHandler.openUri(station.homepage) }; onDismiss() }
-                }
-                OptionRow(Icons.Rounded.Delete, stringResource(R.string.remove_favorite)) { lib.removeFavorite(station.uuid); onDismiss() }
+            OutlinedTextField(
+                newName, { newName = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                trailingIcon = {
+                    if (newName.isNotEmpty()) androidx.compose.material3.IconButton(onClick = { newName = "" }) {
+                        Icon(Icons.Rounded.Clear, stringResource(R.string.clear))
+                    }
+                },
+            )
+        },
+        confirmButton = {
+            TextButton(enabled = newName.isNotBlank(), onClick = { AirwaveApp.graph.library.renameFavorite(station.uuid, newName); onDismiss() }) {
+                Text(stringResource(R.string.save))
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
+        dismissButton = { TextButton(onClick = onBack) { Text(stringResource(R.string.back)) } },
     )
 }
 

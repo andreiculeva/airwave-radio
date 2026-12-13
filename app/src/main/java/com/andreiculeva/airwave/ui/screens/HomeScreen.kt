@@ -58,7 +58,6 @@ fun HomeScreen(contentPadding: PaddingValues, onOpenSettings: () -> Unit, onOpen
     val player = playerState()
     val favIds = favoriteIds()
     var showAdd by remember { mutableStateOf(false) }
-    var optionsFor by remember { mutableStateOf<Station?>(null) }
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
 
     Scaffold(
@@ -97,6 +96,7 @@ fun HomeScreen(contentPadding: PaddingValues, onOpenSettings: () -> Unit, onOpen
                                 s, current, current && player.isPlaying,
                                 onClick = { if (current) graph.player.togglePlay() else graph.player.play(s, recents) },
                                 modifier = Modifier.width(104.dp),
+                                onLongClick = { StationMenu.open(s) },
                             )
                         }
                     }
@@ -110,7 +110,7 @@ fun HomeScreen(contentPadding: PaddingValues, onOpenSettings: () -> Unit, onOpen
                     StationTile(
                         s, current, current && player.isPlaying,
                         onClick = { if (current) graph.player.togglePlay() else graph.player.play(s, favorites) },
-                        onLongClick = { optionsFor = s },
+                        onLongClick = { StationMenu.open(s) },
                     )
                 }
                 fullWidth {
@@ -135,7 +135,6 @@ fun HomeScreen(contentPadding: PaddingValues, onOpenSettings: () -> Unit, onOpen
     }
 
     if (showAdd) AddStationDialog { showAdd = false }
-    optionsFor?.let { FavoriteOptionsDialog(it) { optionsFor = null } }
 }
 
 private fun LazyGridScope.fullWidth(content: @Composable () -> Unit) {

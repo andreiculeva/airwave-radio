@@ -112,11 +112,17 @@ class LibraryRepository(context: Context) {
         save()
     }
 
+    /** Renames a station wherever you keep it (favorites and recently played). */
     fun renameFavorite(uuid: String, name: String) {
-        if (name.isBlank()) return
-        _favorites.update { list -> list.map { if (it.uuid == uuid) it.copy(name = name.trim()) else it } }
+        val clean = name.trim()
+        if (clean.isEmpty()) return
+        _favorites.update { list -> list.map { if (it.uuid == uuid) it.copy(name = clean) else it } }
+        _recents.update { list -> list.map { if (it.uuid == uuid) it.copy(name = clean) else it } }
+        sessionCache[uuid]?.let { sessionCache[uuid] = it.copy(name = clean) }
         save()
     }
+
+    fun isSaved(uuid: String) = isFavorite(uuid) || _recents.value.any { it.uuid == uuid }
 
     fun addCustomStation(name: String, url: String): Station {
         val station = Station(

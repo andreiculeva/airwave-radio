@@ -170,6 +170,7 @@ private fun StationCarousel(key: String, player: PlayerUiState, load: suspend ()
                     st, current, current && player.isPlaying,
                     onClick = { if (current) graph.player.togglePlay() else graph.player.play(st, s.data) },
                     modifier = Modifier.width(112.dp),
+                    onLongClick = { StationMenu.open(st) },
                 )
             }
         }

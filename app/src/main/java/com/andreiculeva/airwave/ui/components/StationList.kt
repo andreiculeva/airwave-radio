@@ -75,7 +75,7 @@ fun LazyListScope.stationItems(
                 else AirwaveApp.graph.player.play(station, unique)
             },
             onToggleFavorite = { AirwaveApp.graph.library.toggleFavorite(station) },
-            onLongClick = onLongClick?.let { { it(station) } },
+            onLongClick = { (onLongClick ?: { s: Station -> com.andreiculeva.airwave.ui.screens.StationMenu.open(s) })(station) },
         )
     }
 }
