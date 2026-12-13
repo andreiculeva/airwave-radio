@@ -356,28 +356,58 @@ class PlaybackService : MediaLibraryService() {
         return stations
     }
 
+    /** Android Auto shows these as tabs (it supports up to 4). */
     private fun rootChildren(): List<MediaItem> = listOf(
         MediaItems.folder(this, MediaIds.FAVORITES, getString(R.string.favorites), iconRes = R.drawable.ic_folder_favorites, childrenAsGrid = true),
         MediaItems.folder(this, MediaIds.RECENTS, getString(R.string.recent), iconRes = R.drawable.ic_folder_recents),
-        MediaItems.folder(this, MediaIds.LOCAL, getString(R.string.popular_in, graph.countryName), iconRes = R.drawable.ic_folder_local),
+        MediaItems.folder(this, MediaIds.LOCAL, getString(R.string.near_you), iconRes = R.drawable.ic_folder_local),
+        MediaItems.folder(this, MediaIds.EXPLORE, getString(R.string.explore), iconRes = R.drawable.ic_folder_explore, mediaType = MediaMetadata.MEDIA_TYPE_FOLDER_MIXED),
+    )
+
+    private fun exploreChildren(): List<MediaItem> = listOf(
         MediaItems.folder(this, MediaIds.TOP, getString(R.string.trending_worldwide), iconRes = R.drawable.ic_folder_trending),
         MediaItems.folder(this, MediaIds.GENRES, getString(R.string.genres), iconRes = R.drawable.ic_folder_genres, mediaType = MediaMetadata.MEDIA_TYPE_FOLDER_GENRES),
         MediaItems.folder(this, MediaIds.COUNTRIES, getString(R.string.countries), iconRes = R.drawable.ic_folder_countries, mediaType = MediaMetadata.MEDIA_TYPE_FOLDER_MIXED),
     )
 
-    private suspend fun childrenOf(parentId: String): List<MediaItem> = when (parentId) {
+    private fun stationItems(stations: List<Station>, parent: String, group: (Station) -> String? = { null }): List<MediaItem> =
+        stations.map { MediaItems.browseStation(this, it, parent, graph.library.isFavorite(it.uuid), group(it)) }
+
+    private suspend fun childrenOf(parentId: String): List<MediaItem> = when {
+        parentId.startsWith(MediaIds.RETRY_PREFIX) -> childrenOf(parentId.removePrefix(MediaIds.RETRY_PREFIX))
+        parentId.startsWith(MediaIds.INFO_PREFIX) -> emptyList()
+        else -> try {
+            directChildrenOf(parentId)
+        } catch (e: Exception) {
+            Log.w(TAG, "Browse $parentId failed", e)
+            listOf(MediaItems.message(this, MediaIds.RETRY_PREFIX + parentId, getString(R.string.car_load_error)))
+        }
+    }
+
+    private suspend fun directChildrenOf(parentId: String): List<MediaItem> = when (parentId) {
         MediaIds.ROOT -> rootChildren()
+        MediaIds.EXPLORE -> exploreChildren()
+        MediaIds.FAVORITES -> {
+            val favorites = graph.library.favorites.value
+            folderCache[MediaIds.FAVORITES] = favorites
+            if (favorites.isEmpty()) listOf(MediaItems.message(this, MediaIds.INFO_PREFIX + "fav", getString(R.string.car_empty_favorites), R.drawable.ic_folder_favorites))
+            else stationItems(favorites, MediaIds.FAVORITES)
+        }
         MediaIds.GENRES -> CAR_GENRES.map { (tag, label) ->
             MediaItems.folder(this, MediaIds.GENRE_PREFIX + tag, getString(label))
         }
-        MediaIds.COUNTRIES -> runCatching { graph.api.countries() }.getOrDefault(emptyList()).take(80).map { c ->
+        MediaIds.COUNTRIES -> graph.api.countries().take(80).map { c ->
             MediaItems.folder(
                 this, MediaIds.COUNTRY_PREFIX + c.code,
                 java.util.Locale("", c.code).getDisplayCountry().ifBlank { c.name },
                 resources.getQuantityString(R.plurals.station_count, c.stationCount, c.stationCount),
             )
         }
-        else -> loadFolder(parentId).map { MediaItems.browseStation(this, it, parentId) }
+        else -> {
+            val stations = loadFolder(parentId)
+            if (stations.isEmpty() && parentId != MediaIds.RECENTS) throw java.io.IOException("Empty list for $parentId")
+            stationItems(stations, parentId)
+        }
     }
 
     private inner class LibraryCallback : MediaLibrarySession.Callback {
@@ -386,6 +416,10 @@ class PlaybackService : MediaLibraryService() {
             val sessionCommands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
                 .add(CMD_TOGGLE_FAVORITE)
                 .add(CMD_SLEEP_TIMER)
+                .add(CMD_SLEEP_CYCLE)
+                .add(SessionCommand(MediaItems.BROWSE_ACTION_FAV_ADD, Bundle.EMPTY))
+                .add(SessionCommand(MediaItems.BROWSE_ACTION_FAV_REMOVE, Bundle.EMPTY))
+                .add(SessionCommand(MediaItems.BROWSE_ACTION_SIMILAR, Bundle.EMPTY))
                 .build()
             // Live radio: no seeking / ±10s buttons
             val playerCommands = MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS.buildUpon()
@@ -418,7 +452,7 @@ class PlaybackService : MediaLibraryService() {
             params: LibraryParams?,
         ): ListenableFuture<LibraryResult<MediaItem>> {
             val root = MediaItems.folder(this@PlaybackService, MediaIds.ROOT, "Airwave", mediaType = MediaMetadata.MEDIA_TYPE_FOLDER_MIXED)
-            val rootParams = LibraryParams.Builder().setExtras(MediaItems.rootExtras()).build()
+            val rootParams = LibraryParams.Builder().setExtras(MediaItems.rootExtras(this@PlaybackService)).build()
             return Futures.immediateFuture(LibraryResult.ofItem(root, rootParams))
         }
 
@@ -430,15 +464,10 @@ class PlaybackService : MediaLibraryService() {
             pageSize: Int,
             params: LibraryParams?,
         ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = scope.future {
-            try {
-                val all = childrenOf(parentId)
-                val from = (page * pageSize).coerceAtMost(all.size)
-                val to = (from + pageSize).coerceAtMost(all.size)
-                LibraryResult.ofItemList(ImmutableList.copyOf(all.subList(from, to)), params)
-            } catch (e: Exception) {
-                Log.w(TAG, "Browse $parentId failed", e)
-                LibraryResult.ofError(LibraryResult.RESULT_ERROR_IO)
-            }
+            val all = childrenOf(parentId)
+            val from = (page * pageSize).coerceAtMost(all.size)
+            val to = (from + pageSize).coerceAtMost(all.size)
+            LibraryResult.ofItemList(ImmutableList.copyOf(all.subList(from, to)), params)
         }
 
         override fun onGetItem(
@@ -448,8 +477,9 @@ class PlaybackService : MediaLibraryService() {
         ): ListenableFuture<LibraryResult<MediaItem>> = scope.future {
             val parsed = MediaIds.parseStation(mediaId)
             val station = if (parsed != null) stationFor(parsed.first) else null
-            if (parsed != null && station != null) LibraryResult.ofItem(MediaItems.browseStation(this@PlaybackService, station, parsed.second), null)
-            else rootChildren().firstOrNull { it.mediaId == mediaId }?.let { LibraryResult.ofItem(it, null) }
+            if (parsed != null && station != null) {
+                LibraryResult.ofItem(MediaItems.browseStation(this@PlaybackService, station, parsed.second, graph.library.isFavorite(station.uuid)), null)
+            } else (rootChildren() + exploreChildren()).firstOrNull { it.mediaId == mediaId }?.let { LibraryResult.ofItem(it, null) }
                 ?: LibraryResult.ofError(LibraryResult.RESULT_ERROR_BAD_VALUE)
         }
 
@@ -476,8 +506,12 @@ class PlaybackService : MediaLibraryService() {
             folderCache["search:$query"] = results
             val from = (page * pageSize).coerceAtMost(results.size)
             val to = (from + pageSize).coerceAtMost(results.size)
+            // your own stations first under their own heading, then everything else
+            val mine = (graph.library.favorites.value + graph.library.recents.value).map { it.uuid }.toHashSet()
+            val yours = getString(R.string.your_stations)
+            val others = getString(R.string.search_results)
             LibraryResult.ofItemList(
-                ImmutableList.copyOf(results.subList(from, to).map { MediaItems.browseStation(this@PlaybackService, it, "search:$query") }),
+                ImmutableList.copyOf(stationItems(results.subList(from, to), "search:$query") { if (it.uuid in mine) yours else others }),
                 params,
             )
         }
@@ -529,6 +563,32 @@ class PlaybackService : MediaLibraryService() {
                     updateCustomLayout()
                 }
                 ACTION_SLEEP_TIMER -> setSleepTimer(args.getInt(EXTRA_MINUTES, 0))
+                ACTION_SLEEP_CYCLE -> setSleepTimer(if (sleepAt > 0) 0 else 30)
+                MediaItems.BROWSE_ACTION_FAV_ADD, MediaItems.BROWSE_ACTION_FAV_REMOVE -> {
+                    val uuid = args.getString(MediaItems.ACTION_MEDIA_ITEM_ID)?.let { MediaIds.parseStation(it)?.first }
+                    val station = uuid?.let { graph.library.find(it) }
+                        ?: return Futures.immediateFuture(SessionResult(SessionResult.RESULT_ERROR_BAD_VALUE))
+                    val wantFavorite = customCommand.customAction == MediaItems.BROWSE_ACTION_FAV_ADD
+                    if (graph.library.isFavorite(station.uuid) != wantFavorite) graph.library.toggleFavorite(station)
+                    updateCustomLayout()
+                    session.let { if (it is MediaLibrarySession) it.notifyChildrenChanged(MediaIds.FAVORITES, graph.library.favorites.value.size, null) }
+                    return Futures.immediateFuture(
+                        SessionResult(SessionResult.RESULT_SUCCESS, Bundle().apply {
+                            putBoolean(MediaItems.ACTION_RESULT_REFRESH, true)
+                            putString(MediaItems.ACTION_RESULT_MESSAGE, getString(if (wantFavorite) R.string.added_to_favorites else R.string.removed_from_favorites))
+                        })
+                    )
+                }
+                MediaItems.BROWSE_ACTION_SIMILAR -> {
+                    val uuid = args.getString(MediaItems.ACTION_MEDIA_ITEM_ID)?.let { MediaIds.parseStation(it)?.first }
+                    val tag = uuid?.let { graph.library.find(it) }?.tagList?.firstOrNull()
+                        ?: return Futures.immediateFuture(SessionResult(SessionResult.RESULT_ERROR_BAD_VALUE))
+                    return Futures.immediateFuture(
+                        SessionResult(SessionResult.RESULT_SUCCESS, Bundle().apply {
+                            putString(MediaItems.ACTION_RESULT_BROWSE_NODE, MediaIds.GENRE_PREFIX + tag.lowercase())
+                        })
+                    )
+                }
                 else -> return Futures.immediateFuture(SessionResult(SessionResult.RESULT_ERROR_NOT_SUPPORTED))
             }
             return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
@@ -564,7 +624,14 @@ class PlaybackService : MediaLibraryService() {
             .setIconResId(if (fav) R.drawable.ic_heart else R.drawable.ic_heart_outline)
             .setSessionCommand(CMD_TOGGLE_FAVORITE)
             .build()
-        return ImmutableList.of(button)
+        val sleeping = sleepAt > 0
+        @Suppress("DEPRECATION")
+        val sleep = CommandButton.Builder()
+            .setDisplayName(getString(if (sleeping) R.string.turn_off else R.string.sleep_timer_30))
+            .setIconResId(if (sleeping) R.drawable.ic_sleep_on else R.drawable.ic_sleep)
+            .setSessionCommand(CMD_SLEEP_CYCLE)
+            .build()
+        return ImmutableList.of(button, sleep)
     }
 
     private fun updateCustomLayout() {
@@ -591,6 +658,7 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private fun publishSleep() {
+        updateCustomLayout()
         session.setSessionExtras(Bundle().apply { putLong(EXTRA_SLEEP_AT, sleepAt) })
     }
 
@@ -605,6 +673,8 @@ class PlaybackService : MediaLibraryService() {
 
         val CMD_TOGGLE_FAVORITE = SessionCommand(ACTION_TOGGLE_FAVORITE, Bundle.EMPTY)
         val CMD_SLEEP_TIMER = SessionCommand(ACTION_SLEEP_TIMER, Bundle.EMPTY)
+        const val ACTION_SLEEP_CYCLE = "airwave.SLEEP_CYCLE"
+        val CMD_SLEEP_CYCLE = SessionCommand(ACTION_SLEEP_CYCLE, Bundle.EMPTY)
 
         private val CAR_PACKAGES = setOf(
             "com.google.android.projection.gearhead", // Android Auto

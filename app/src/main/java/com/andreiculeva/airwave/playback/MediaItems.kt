@@ -26,6 +26,9 @@ object MediaIds {
     const val TOP = "top"
     const val GENRES = "genres"
     const val COUNTRIES = "countries"
+    const val EXPLORE = "explore"
+    const val RETRY_PREFIX = "retry:"
+    const val INFO_PREFIX = "info:"
     const val GENRE_PREFIX = "genre:"
     const val COUNTRY_PREFIX = "country:"
 
@@ -49,10 +52,39 @@ object MediaItems {
     private const val STYLE_LIST = 1
     private const val STYLE_GRID = 2
 
-    fun rootExtras(): Bundle = Bundle().apply {
+    // Android Auto "custom browse actions": buttons on each station in car lists
+    private const val ACTION_ROOT_LIST = "androidx.media.utils.extras.CUSTOM_BROWSER_ACTION_ROOT_LIST"
+    private const val ACTION_ID_LIST = "androidx.media.utils.extras.CUSTOM_BROWSER_ACTION_ID_LIST"
+    private const val ACTION_KEY_ID = "androidx.media.utils.extras.KEY_CUSTOM_BROWSER_ACTION_ID"
+    private const val ACTION_KEY_LABEL = "androidx.media.utils.extras.KEY_CUSTOM_BROWSER_ACTION_LABEL"
+    private const val ACTION_KEY_ICON = "androidx.media.utils.extras.KEY_CUSTOM_BROWSER_ACTION_ICON_URI"
+    const val ACTION_MEDIA_ITEM_ID = "androidx.media.utils.extras.KEY_CUSTOM_BROWSER_ACTION_MEDIA_ITEM_ID"
+    const val ACTION_RESULT_REFRESH = "androidx.media.utils.extras.KEY_CUSTOM_BROWSER_ACTION_RESULT_REFRESH_ITEM"
+    const val ACTION_RESULT_MESSAGE = "androidx.media.utils.extras.KEY_CUSTOM_BROWSER_ACTION_RESULT_MESSAGE"
+    const val ACTION_RESULT_BROWSE_NODE = "androidx.media.utils.extras.KEY_CUSTOM_BROWSER_ACTION_RESULT_BROWSE_NODE"
+    private const val GROUP_TITLE = "android.media.browse.CONTENT_STYLE_GROUP_TITLE_HINT"
+
+    const val BROWSE_ACTION_FAV_ADD = "airwave.browse.FAV_ADD"
+    const val BROWSE_ACTION_FAV_REMOVE = "airwave.browse.FAV_REMOVE"
+    const val BROWSE_ACTION_SIMILAR = "airwave.browse.SIMILAR"
+
+    fun rootExtras(context: Context): Bundle = Bundle().apply {
         putBoolean("android.media.browse.SEARCH_SUPPORTED", true)
-        putInt(CONTENT_STYLE_BROWSABLE, STYLE_GRID)
+        putInt(CONTENT_STYLE_BROWSABLE, STYLE_LIST)
         putInt(CONTENT_STYLE_PLAYABLE, STYLE_LIST)
+        fun action(id: String, label: Int, icon: Int) = Bundle().apply {
+            putString(ACTION_KEY_ID, id)
+            putString(ACTION_KEY_LABEL, context.getString(label))
+            putString(ACTION_KEY_ICON, resourceUri(context, icon).toString())
+        }
+        putParcelableArrayList(
+            ACTION_ROOT_LIST,
+            arrayListOf(
+                action(BROWSE_ACTION_FAV_ADD, R.string.add_favorite, R.drawable.ic_heart_outline),
+                action(BROWSE_ACTION_FAV_REMOVE, R.string.remove_favorite, R.drawable.ic_heart),
+                action(BROWSE_ACTION_SIMILAR, R.string.similar_stations, R.drawable.ic_similar),
+            ),
+        )
     }
 
     fun artworkUri(context: Context, station: Station): Uri {
@@ -99,12 +131,33 @@ object MediaItems {
             .build()
     }
 
-    /** A browsable/playable item for lists (no stream URI needed until it is played). */
-    fun browseStation(context: Context, station: Station, parent: String): MediaItem =
-        MediaItem.Builder()
+    /**
+     * A station in a car list (no stream URI needed until it is played), with a heart and a
+     * "similar stations" button, optionally under a section heading.
+     */
+    fun browseStation(
+        context: Context,
+        station: Station,
+        parent: String,
+        favorite: Boolean = false,
+        group: String? = null,
+    ): MediaItem {
+        val base = metadata(context, station)
+        val extras = Bundle(base.extras ?: Bundle()).apply {
+            val actions = arrayListOf(if (favorite) BROWSE_ACTION_FAV_REMOVE else BROWSE_ACTION_FAV_ADD)
+            if (station.tagList.isNotEmpty()) actions += BROWSE_ACTION_SIMILAR
+            putStringArrayList(ACTION_ID_LIST, actions)
+            group?.let { putString(GROUP_TITLE, it) }
+        }
+        return MediaItem.Builder()
             .setMediaId(MediaIds.station(station.uuid, parent))
-            .setMediaMetadata(metadata(context, station))
+            .setMediaMetadata(base.buildUpon().setExtras(extras).build())
             .build()
+    }
+
+    /** A message row ("no favorites yet", "tap to retry"); tapping a retry row reloads the list. */
+    fun message(context: Context, id: String, title: String, iconRes: Int? = null): MediaItem =
+        folder(context, id, title, iconRes = iconRes, mediaType = MediaMetadata.MEDIA_TYPE_FOLDER_MIXED)
 
     fun folder(
         context: Context,

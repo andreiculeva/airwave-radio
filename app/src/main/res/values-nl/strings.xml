@@ -102,6 +102,14 @@
     <string name="no_favorites">Nog geen favorieten</string>
     <string name="import_error">Bestand kon niet worden gelezen</string>
     <string name="play_link">Deze streamlink afspelen</string>
+    <string name="near_you">Dichtbij</string>
+    <string name="similar_stations">Vergelijkbare zenders</string>
+    <string name="car_empty_favorites">Tik op het hartje bij een zender om hem hier toe te voegen</string>
+    <string name="car_load_error">Laden mislukt. Tik om het opnieuw te proberen.</string>
+    <string name="search_results">Resultaten</string>
+    <string name="added_to_favorites">Toegevoegd aan favorieten</string>
+    <string name="removed_from_favorites">Uit favorieten verwijderd</string>
+    <string name="sleep_timer_30">Over 30 minuten stoppen</string>
     <string name="recent">Recent</string>
     <string name="genre_pop">Pop</string>
     <string name="genre_rock">Rock</string>

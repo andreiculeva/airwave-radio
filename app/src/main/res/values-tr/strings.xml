@@ -102,6 +102,14 @@
     <string name="no_favorites">Henüz favori yok</string>
     <string name="import_error">Dosya okunamadı</string>
     <string name="play_link">Bu bağlantıyı oynat</string>
+    <string name="near_you">Yakınınızda</string>
+    <string name="similar_stations">Benzer istasyonlar</string>
+    <string name="car_empty_favorites">Buraya eklemek için bir istasyondaki kalbe dokunun</string>
+    <string name="car_load_error">Yüklenemedi. Tekrar denemek için dokunun.</string>
+    <string name="search_results">Sonuçlar</string>
+    <string name="added_to_favorites">Favorilere eklendi</string>
+    <string name="removed_from_favorites">Favorilerden kaldırıldı</string>
+    <string name="sleep_timer_30">30 dakika sonra kapat</string>
     <string name="recent">Son</string>
     <string name="genre_pop">Pop</string>
     <string name="genre_rock">Rock</string>

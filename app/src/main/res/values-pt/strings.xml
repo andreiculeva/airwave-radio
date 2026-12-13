@@ -102,6 +102,14 @@
     <string name="no_favorites">Ainda não há favoritos</string>
     <string name="import_error">Não foi possível ler o ficheiro</string>
     <string name="play_link">Reproduzir este link</string>
+    <string name="near_you">Perto de si</string>
+    <string name="similar_stations">Rádios semelhantes</string>
+    <string name="car_empty_favorites">Toque no coração de uma rádio para a adicionar aqui</string>
+    <string name="car_load_error">Não foi possível carregar. Toque para tentar novamente.</string>
+    <string name="search_results">Resultados</string>
+    <string name="added_to_favorites">Adicionada aos favoritos</string>
+    <string name="removed_from_favorites">Removida dos favoritos</string>
+    <string name="sleep_timer_30">Desligar em 30 minutos</string>
     <string name="recent">Recentes</string>
     <string name="genre_pop">Pop</string>
     <string name="genre_rock">Rock</string>
