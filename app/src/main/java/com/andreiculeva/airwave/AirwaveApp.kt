@@ -1,5 +1,11 @@
 package com.andreiculeva.airwave
 
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.CoroutineScope
+import com.andreiculeva.airwave.data.StationSearch
+import com.andreiculeva.airwave.data.StationIndex
 import android.app.Application
 import android.content.Context
 import android.telephony.TelephonyManager
@@ -19,6 +25,10 @@ class AirwaveApp : Application(), ImageLoaderFactory {
     override fun onCreate() {
         super.onCreate()
         graph = AppGraph(this)
+        // keep the local station index (for typo-tolerant search) up to date
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            runCatching { graph.stationIndex.refreshIfNeeded(graph.api.serverHosts()) }
+        }
     }
 
     override fun newImageLoader(): ImageLoader =
@@ -57,6 +67,8 @@ class AppGraph(val context: Context) {
     val library = LibraryRepository(context)
     val settings = Settings(context)
     val player by lazy { PlayerConnection(context) }
+    val stationIndex = StationIndex(context, apiClient, userAgent)
+    val search by lazy { StationSearch(api, stationIndex, library) { countryCode } }
 
     /** ISO country code of the network/SIM, falling back to the phone's locale. */
     val countryCode: String by lazy {

@@ -27,7 +27,7 @@
     <string name="all_tags">Усі жанри й теги</string>
     <string name="all_tags_sub">Тисячі стилів, від ембієнту до зуку</string>
     <string name="directory_credit">Каталог станцій radio-browser.info: безкоштовна база спільноти, понад 50 000 станцій.</string>
-    <string name="search_hint">Станції, жанри, міста…</string>
+    <string name="search_hint">Станції, жанри або посилання…</string>
     <string name="recent_searches">Нещодавні запити</string>
     <string name="browse_genres">Жанри</string>
     <string name="search_failed">Пошук не вдався. Перевірте підключення.</string>
@@ -101,6 +101,7 @@
     <string name="aa_tip">Android Auto: застосунки не з Play Маркету приховані в авто, доки ви не відкриєте налаштування Android Auto, не натиснете 10 разів «Версія», не відкриєте в меню налаштування для розробників і не ввімкнете «Невідомі джерела».</string>
     <string name="no_favorites">Обраного поки немає</string>
     <string name="import_error">Не вдалося прочитати файл</string>
+    <string name="play_link">Відтворити посилання</string>
     <string name="recent">Нещодавні</string>
     <string name="genre_pop">Pop</string>
     <string name="genre_rock">Rock</string>

@@ -55,6 +55,9 @@ class RadioBrowserApi(
         }
     }
 
+    /** Directory servers, best first. */
+    suspend fun serverHosts(): List<String> { discoverServers(); return hosts }
+
     private suspend fun get(path: String, params: Map<String, String?> = emptyMap(), useCache: Boolean = true): String =
         withContext(Dispatchers.IO) {
             discoverServers()

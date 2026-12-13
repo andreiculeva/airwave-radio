@@ -27,7 +27,7 @@
     <string name="all_tags">Alle Genres und Tags</string>
     <string name="all_tags_sub">Tausende Stile, von Ambient bis Zouk</string>
     <string name="directory_credit">Senderverzeichnis von radio-browser.info, einer freien Community-Datenbank mit über 50.000 Sendern.</string>
-    <string name="search_hint">Sender, Genres, Städte…</string>
+    <string name="search_hint">Sender, Genres oder ein Link…</string>
     <string name="recent_searches">Letzte Suchen</string>
     <string name="browse_genres">Genres durchsuchen</string>
     <string name="search_failed">Suche fehlgeschlagen. Prüfe deine Verbindung.</string>
@@ -101,6 +101,7 @@
     <string name="aa_tip">Android Auto: Apps außerhalb des Play Stores bleiben im Auto verborgen, bis du in den Android-Auto-Einstellungen 10-mal auf „Version“ tippst, im Menü die Entwicklereinstellungen öffnest und „Unbekannte Quellen“ aktivierst.</string>
     <string name="no_favorites">Noch keine Favoriten</string>
     <string name="import_error">Datei konnte nicht gelesen werden</string>
+    <string name="play_link">Diesen Stream-Link abspielen</string>
     <string name="recent">Zuletzt</string>
     <string name="genre_pop">Pop</string>
     <string name="genre_rock">Rock</string>

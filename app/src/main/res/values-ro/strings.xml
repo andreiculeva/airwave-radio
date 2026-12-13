@@ -27,7 +27,7 @@
     <string name="all_tags">Toate genurile și etichetele</string>
     <string name="all_tags_sub">Mii de stiluri, de la ambient la zouk</string>
     <string name="directory_credit">Catalog de posturi de la radio-browser.info, o bază de date comunitară gratuită cu peste 50.000 de posturi.</string>
-    <string name="search_hint">Posturi, genuri, orașe…</string>
+    <string name="search_hint">Posturi, genuri sau un link…</string>
     <string name="recent_searches">Căutări recente</string>
     <string name="browse_genres">Răsfoiește genuri</string>
     <string name="search_failed">Căutarea a eșuat. Verifică conexiunea.</string>
@@ -101,6 +101,7 @@
     <string name="aa_tip">Android Auto: aplicațiile instalate din afara Magazinului Play rămân ascunse în mașină până când deschizi setările Android Auto, atingi de 10 ori „Versiune”, deschizi Setări pentru dezvoltatori din meniu și activezi „Surse necunoscute”.</string>
     <string name="no_favorites">Încă nu ai favorite</string>
     <string name="import_error">Fișierul nu a putut fi citit</string>
+    <string name="play_link">Redă acest link</string>
     <string name="recent">Recente</string>
     <string name="genre_pop">Pop</string>
     <string name="genre_rock">Rock</string>

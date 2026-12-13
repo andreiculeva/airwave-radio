@@ -27,7 +27,7 @@
     <string name="all_tags">Todos os géneros e etiquetas</string>
     <string name="all_tags_sub">Milhares de estilos, do ambient ao zouk</string>
     <string name="directory_credit">Diretório de radio-browser.info, uma base de dados comunitária e gratuita com mais de 50.000 rádios.</string>
-    <string name="search_hint">Rádios, géneros, cidades…</string>
+    <string name="search_hint">Rádios, géneros ou um link…</string>
     <string name="recent_searches">Pesquisas recentes</string>
     <string name="browse_genres">Explorar géneros</string>
     <string name="search_failed">A pesquisa falhou. Verifique a ligação.</string>
@@ -101,6 +101,7 @@
     <string name="aa_tip">Android Auto: as apps instaladas fora da Play Store ficam ocultas no carro até abrir as definições do Android Auto, tocar 10 vezes em \"Versão\", abrir as Definições de programador no menu e ativar \"Fontes desconhecidas\".</string>
     <string name="no_favorites">Ainda não há favoritos</string>
     <string name="import_error">Não foi possível ler o ficheiro</string>
+    <string name="play_link">Reproduzir este link</string>
     <string name="recent">Recentes</string>
     <string name="genre_pop">Pop</string>
     <string name="genre_rock">Rock</string>

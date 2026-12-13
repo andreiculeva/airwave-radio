@@ -27,7 +27,7 @@
     <string name="all_tags">Todos los géneros y etiquetas</string>
     <string name="all_tags_sub">Miles de estilos, del ambient al zouk</string>
     <string name="directory_credit">Directorio de radio-browser.info, una base de datos comunitaria y gratuita con más de 50.000 emisoras.</string>
-    <string name="search_hint">Emisoras, géneros, ciudades…</string>
+    <string name="search_hint">Emisoras, géneros o un enlace…</string>
     <string name="recent_searches">Búsquedas recientes</string>
     <string name="browse_genres">Explorar géneros</string>
     <string name="search_failed">La búsqueda falló. Comprueba tu conexión.</string>
@@ -101,6 +101,7 @@
     <string name="aa_tip">Android Auto: las apps instaladas fuera de Play Store no aparecen en el coche hasta que abres los ajustes de Android Auto, tocas 10 veces \"Versión\", abres Ajustes de desarrollador en el menú y activas \"Fuentes desconocidas\".</string>
     <string name="no_favorites">Aún no hay favoritos</string>
     <string name="import_error">No se pudo leer el archivo</string>
+    <string name="play_link">Reproducir este enlace</string>
     <string name="recent">Recientes</string>
     <string name="genre_pop">Pop</string>
     <string name="genre_rock">Rock</string>

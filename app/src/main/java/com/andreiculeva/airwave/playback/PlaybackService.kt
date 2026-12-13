@@ -312,7 +312,7 @@ class PlaybackService : MediaLibraryService() {
         // Voice search like "Radio Deejay" or "jazz": check favorites first, then the directory
         val q = query.trim()
         val local = graph.library.favorites.value.filter { it.name.contains(q, ignoreCase = true) }
-        val remote = runCatching { graph.api.smartSearch(q, limit = 50) }.getOrDefault(emptyList())
+        val remote = runCatching { graph.search.search(q).stations }.getOrDefault(emptyList())
         val ids = local.map { it.uuid }.toHashSet()
         return (local + remote.filter { ids.add(it.uuid) }).also {
             graph.library.remember(it)

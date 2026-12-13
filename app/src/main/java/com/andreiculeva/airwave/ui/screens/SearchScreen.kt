@@ -20,6 +20,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material3.AssistChip
@@ -54,6 +55,7 @@ import com.andreiculeva.airwave.ui.components.favoriteIds
 import com.andreiculeva.airwave.ui.components.playerState
 import com.andreiculeva.airwave.ui.components.stationItems
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -63,6 +65,7 @@ fun SearchScreen(contentPadding: PaddingValues, onOpenList: (kind: String, value
     val favIds = favoriteIds()
     var query by rememberSaveable { mutableStateOf("") }
     var results by remember { mutableStateOf<List<Station>?>(null) }
+    var streamLink by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     var attempt by remember { mutableStateOf(0) }
@@ -72,12 +75,14 @@ fun SearchScreen(contentPadding: PaddingValues, onOpenList: (kind: String, value
 
     LaunchedEffect(query, attempt) {
         val q = query.trim()
-        if (q.length < 2) { results = null; loading = false; failed = false; return@LaunchedEffect }
-        delay(350) // debounce while typing
+        if (q.length < 2) { results = null; streamLink = null; loading = false; failed = false; return@LaunchedEffect }
+        delay(300) // debounce while typing
         loading = true
         failed = false
         results = try {
-            graph.api.smartSearch(q).also { graph.library.remember(it) }
+            val r = graph.search.search(q)
+            streamLink = r.streamLink
+            r.stations
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -153,12 +158,18 @@ fun SearchScreen(contentPadding: PaddingValues, onOpenList: (kind: String, value
                         }
                     }
                 }
+                streamLink != null && (r == null || r.isEmpty() || loading) -> {
+                    item { PlayLinkRow(streamLink!!) }
+                    if (loading) item { LoadingBox() }
+                    r?.let { stationItems(it, player, favIds) }
+                }
                 failed -> item { ErrorBox(stringResource(R.string.search_failed), { attempt++ }) }
                 loading && r == null -> item { LoadingBox() }
                 r != null && r.isEmpty() -> item {
                     EmptyState(Icons.Rounded.SearchOff, stringResource(R.string.no_results_title), stringResource(R.string.no_results_body))
                 }
                 r != null -> {
+                    streamLink?.let { link -> item { PlayLinkRow(link) } }
                     item {
                         Text(
                             pluralStringResource(R.plurals.station_count, r.size, r.size),
@@ -179,5 +190,38 @@ fun SearchScreen(contentPadding: PaddingValues, onOpenList: (kind: String, value
     // remember what people actually played from
     LaunchedEffect(player.station?.uuid) {
         if (results?.any { it.uuid == player.station?.uuid } == true) commit(query)
+    }
+}
+
+/** "Play this stream link" when the search box contains a URL. */
+@Composable
+private fun PlayLinkRow(link: String) {
+    val graph = AirwaveApp.graph
+    androidx.compose.material3.Surface(
+        onClick = {
+            val existing = (graph.library.favorites.value + graph.library.recents.value).firstOrNull { it.streamUrl == link }
+            val station = existing ?: Station(
+                uuid = "custom-" + java.util.UUID.randomUUID().toString(),
+                name = android.net.Uri.parse(link).host ?: link,
+                streamUrl = link,
+                hls = link.contains(".m3u8", ignoreCase = true),
+                custom = true,
+            )
+            graph.player.play(station)
+            kotlinx.coroutines.MainScope().launch { runCatching { com.andreiculeva.airwave.data.Importer.fillMissingLogos() } }
+        },
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.primaryContainer,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+    ) {
+        androidx.compose.foundation.layout.Row(Modifier.padding(16.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Icon(Icons.Rounded.PlayCircle, null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+            androidx.compose.foundation.layout.Spacer(Modifier.padding(start = 12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.play_link), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                Text(link, style = MaterialTheme.typography.bodySmall, maxLines = 1, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            }
+        }
     }
 }

@@ -27,7 +27,7 @@
     <string name="all_tags">Tüm türler ve etiketler</string>
     <string name="all_tags_sub">Ambient\'ten zouk\'a binlerce tarz</string>
     <string name="directory_credit">İstasyon dizini radio-browser.info\'dan: 50.000\'den fazla istasyonlu ücretsiz topluluk veritabanı.</string>
-    <string name="search_hint">İstasyonlar, türler, şehirler…</string>
+    <string name="search_hint">İstasyonlar, türler veya bağlantı…</string>
     <string name="recent_searches">Son aramalar</string>
     <string name="browse_genres">Türlere göz at</string>
     <string name="search_failed">Arama başarısız. Bağlantınızı kontrol edin.</string>
@@ -101,6 +101,7 @@
     <string name="aa_tip">Android Auto: Play Store dışından yüklenen uygulamalar, Android Auto ayarlarında \"Sürüm\"e 10 kez dokunup menüden Geliştirici ayarlarını açarak \"Bilinmeyen kaynaklar\"ı etkinleştirene kadar araçta gizli kalır.</string>
     <string name="no_favorites">Henüz favori yok</string>
     <string name="import_error">Dosya okunamadı</string>
+    <string name="play_link">Bu bağlantıyı oynat</string>
     <string name="recent">Son</string>
     <string name="genre_pop">Pop</string>
     <string name="genre_rock">Rock</string>
