@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +28,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -44,6 +46,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -83,12 +86,15 @@ fun PlayerScreen(onClose: () -> Unit) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     var showSleep by remember { mutableStateOf(false) }
+    var showLogo by remember { mutableStateOf(false) }
+    val logos by graph.library.logos.collectAsState()
+    val logo = logos[station.uuid] ?: station.favicon
 
     // Background color taken from the station logo
     var accent by remember(station.uuid) { mutableStateOf(colorFor(station.name)) }
-    LaunchedEffect(station.favicon) {
-        if (station.favicon.isBlank()) return@LaunchedEffect
-        val request = ImageRequest.Builder(context).data(station.favicon).allowHardware(false).build()
+    LaunchedEffect(logo) {
+        if (logo.isBlank()) return@LaunchedEffect
+        val request = ImageRequest.Builder(context).data(logo).allowHardware(false).build()
         val result = context.imageLoader.execute(request)
         if (result is SuccessResult) {
             runCatching {
@@ -135,13 +141,20 @@ fun PlayerScreen(onClose: () -> Unit) {
             }
 
             Spacer(Modifier.weight(0.6f))
-            StationArtwork(
-                station, size = null, corner = 28.dp,
-                modifier = Modifier
-                    .widthIn(max = 340.dp)
-                    .fillMaxWidth(0.82f)
-                    .shadow(24.dp, RoundedCornerShape(28.dp)),
-            )
+            Box(contentAlignment = Alignment.BottomEnd, modifier = Modifier.widthIn(max = 340.dp).fillMaxWidth(0.82f)) {
+                StationArtwork(
+                    station, size = null, corner = 28.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .shadow(24.dp, RoundedCornerShape(28.dp))
+                        .clickable { showLogo = true },
+                )
+                FilledIconButton(
+                    onClick = { showLogo = true },
+                    modifier = Modifier.padding(10.dp).size(40.dp),
+                    colors = IconButtonDefaults.filledIconButtonColors(containerColor = darkBase.copy(alpha = 0.7f), contentColor = onBg),
+                ) { Icon(Icons.Rounded.Edit, "Change logo", modifier = Modifier.size(20.dp)) }
+            }
             Spacer(Modifier.weight(0.5f))
 
             Text(
@@ -240,6 +253,7 @@ fun PlayerScreen(onClose: () -> Unit) {
         }
     }
 
+    if (showLogo) LogoDialog(station) { showLogo = false }
     if (showSleep) SleepTimerDialog(state.sleepAt > 0, { graph.player.setSleepTimer(it) }) { showSleep = false }
 }
 

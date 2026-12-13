@@ -7,7 +7,9 @@ import android.os.Bundle
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
+import com.andreiculeva.airwave.AirwaveApp
 import com.andreiculeva.airwave.BuildConfig
+import com.andreiculeva.airwave.data.Logos
 import com.andreiculeva.airwave.R
 import com.andreiculeva.airwave.data.Station
 
@@ -53,9 +55,13 @@ object MediaItems {
         putInt(CONTENT_STYLE_PLAYABLE, STYLE_LIST)
     }
 
-    fun artworkUri(context: Context, station: Station): Uri =
-        if (station.favicon.startsWith("http", ignoreCase = true)) ArtworkProvider.uriFor(station.favicon)
-        else resourceUri(context, R.drawable.ic_station_default)
+    fun artworkUri(context: Context, station: Station): Uri {
+        val logo = AirwaveApp.graph.library.logoFor(station)
+            .takeIf { it.startsWith("http", ignoreCase = true) || it.startsWith("file:", ignoreCase = true) }
+        val websiteIcon = Logos.websiteIcon(station.homepage)
+        return if (logo == null && websiteIcon == null) resourceUri(context, R.drawable.ic_station_default)
+        else ArtworkProvider.uriFor(logo, websiteIcon)
+    }
 
     fun resourceUri(context: Context, resId: Int): Uri = Uri.Builder()
         .scheme(ContentResolver.SCHEME_ANDROID_RESOURCE)

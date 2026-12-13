@@ -37,7 +37,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -51,6 +56,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.andreiculeva.airwave.AirwaveApp
+import com.andreiculeva.airwave.data.Logos
 import com.andreiculeva.airwave.data.Station
 import com.andreiculeva.airwave.playback.PlayerUiState
 import kotlin.math.abs
@@ -62,30 +69,52 @@ private val avatarPalette = listOf(
 
 fun colorFor(key: String): Color = avatarPalette[abs(key.hashCode()) % avatarPalette.size]
 
-/** Station logo with a colorful initial as fallback (many stations have no or broken logos). */
+/**
+ * Station logo. Tries the user's own logo or the directory's, then the station website's icon;
+ * shows a colorful initial when nothing usable loads (many directory logos are missing or broken).
+ */
 @Composable
 fun StationArtwork(station: Station, size: Dp?, modifier: Modifier = Modifier, corner: Dp = 14.dp) {
+    val logos by AirwaveApp.graph.library.logos.collectAsState()
+    val primary = logos[station.uuid] ?: station.favicon
+    val candidates = remember(primary, station.homepage) {
+        listOfNotNull(primary.takeIf { it.isNotBlank() }, Logos.websiteIcon(station.homepage)).distinct()
+    }
+    var index by remember(candidates) { mutableIntStateOf(0) }
+    var loaded by remember(candidates) { mutableStateOf(false) }
+
     val base = colorFor(station.name)
     val sized = if (size != null) modifier.size(size) else modifier.aspectRatio(1f)
     Box(
         sized
             .clip(RoundedCornerShape(corner))
-            .background(Brush.linearGradient(listOf(base, base.copy(alpha = 0.65f)))),
+            .background(
+                if (loaded) Brush.linearGradient(listOf(Color.White, Color.White))
+                else Brush.linearGradient(listOf(base, base.copy(alpha = 0.65f)))
+            ),
         contentAlignment = Alignment.Center,
     ) {
-        val initial = station.name.trim().firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "♪"
-        Text(
-            initial,
-            color = Color.White,
-            fontWeight = FontWeight.Bold,
-            fontSize = if (size != null) (size.value * 0.42f).sp else 36.sp,
-        )
-        if (station.favicon.isNotBlank()) {
+        if (!loaded) {
+            val initial = station.name.trim().firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "♪"
+            Text(
+                initial,
+                color = Color.White,
+                fontWeight = FontWeight.Bold,
+                fontSize = if (size != null) (size.value * 0.42f).sp else 36.sp,
+            )
+        }
+        if (index < candidates.size) {
             AsyncImage(
-                model = station.favicon,
+                model = candidates[index],
                 contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize().background(Color.White.copy(alpha = 0f)),
+                contentScale = ContentScale.Fit,
+                onSuccess = { state ->
+                    val d = state.result.drawable
+                    // a 16 px favicon blown up looks worse than the initial: try the next source
+                    if (d.intrinsicWidth in 1 until Logos.MIN_SIZE) { index++ } else loaded = true
+                },
+                onError = { loaded = false; index++ },
+                modifier = Modifier.fillMaxSize().padding(if (loaded) (size?.value?.times(0.06f) ?: 8f).dp else 0.dp),
             )
         }
     }

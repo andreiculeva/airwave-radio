@@ -5,6 +5,7 @@ import android.content.Context
 import android.telephony.TelephonyManager
 import coil.ImageLoader
 import coil.ImageLoaderFactory
+import coil.decode.SvgDecoder
 import com.andreiculeva.airwave.data.LibraryRepository
 import com.andreiculeva.airwave.data.RadioBrowserApi
 import com.andreiculeva.airwave.data.Settings
@@ -23,6 +24,7 @@ class AirwaveApp : Application(), ImageLoaderFactory {
     override fun newImageLoader(): ImageLoader =
         ImageLoader.Builder(this)
             .okHttpClient(graph.apiClient)
+            .components { add(SvgDecoder.Factory()) }
             .crossfade(true)
             .respectCacheHeaders(false)
             .build()

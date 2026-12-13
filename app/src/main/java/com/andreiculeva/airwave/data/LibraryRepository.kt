@@ -24,6 +24,8 @@ private data class LibraryFile(
     val favorites: List<Station> = emptyList(),
     val recents: List<Station> = emptyList(),
     val lastStationId: String? = null,
+    /** Custom logos chosen by the user: station uuid → image URL or file:// path. */
+    val logos: Map<String, String> = emptyMap(),
 )
 
 /**
@@ -42,6 +44,9 @@ class LibraryRepository(context: Context) {
     private val _recents = MutableStateFlow<List<Station>>(emptyList())
     val recents: StateFlow<List<Station>> = _recents.asStateFlow()
 
+    private val _logos = MutableStateFlow<Map<String, String>>(emptyMap())
+    val logos: StateFlow<Map<String, String>> = _logos.asStateFlow()
+
     @Volatile var lastStationId: String? = null
         private set
 
@@ -55,6 +60,7 @@ class LibraryRepository(context: Context) {
                 _favorites.value = data.favorites
                 _recents.value = data.recents
                 lastStationId = data.lastStationId
+                _logos.value = data.logos
             }
         } catch (e: Exception) {
             Log.e("LibraryRepository", "Could not read library", e)
@@ -68,6 +74,20 @@ class LibraryRepository(context: Context) {
         sessionCache[uuid] ?: _favorites.value.firstOrNull { it.uuid == uuid } ?: _recents.value.firstOrNull { it.uuid == uuid }
 
     val lastStation: Station? get() = lastStationId?.let { find(it) } ?: _recents.value.firstOrNull()
+
+    /** The logo to show: the user's own choice, otherwise the directory's. */
+    fun logoFor(station: Station): String = _logos.value[station.uuid] ?: station.favicon
+
+    fun hasCustomLogo(uuid: String) = _logos.value.containsKey(uuid)
+
+    /** Sets (or with null, resets) a custom logo for a station. */
+    fun setLogo(uuid: String, url: String?) {
+        val old = _logos.value[uuid]
+        _logos.update { if (url == null) it - uuid else it + (uuid to url) }
+        // clean up a replaced picture from the gallery
+        if (old != null && old != url && old.startsWith("file:")) runCatching { File(android.net.Uri.parse(old).path!!).delete() }
+        save()
+    }
 
     fun isFavorite(uuid: String) = _favorites.value.any { it.uuid == uuid }
 
@@ -135,7 +155,7 @@ class LibraryRepository(context: Context) {
     }
 
     private fun save() {
-        val snapshot = LibraryFile(_favorites.value, _recents.value, lastStationId)
+        val snapshot = LibraryFile(_favorites.value, _recents.value, lastStationId, _logos.value)
         scope.launch {
             writeLock.withLock {
                 try {

@@ -135,6 +135,8 @@ class PlaybackService : MediaLibraryService() {
 
         // keep the heart button in sync when favorites change from the app
         scope.launch { graph.library.favorites.drop(1).collect { updateCustomLayout() } }
+        // a new logo picked in the app shows up immediately in the car / notification
+        scope.launch { graph.library.logos.drop(1).collect { refreshCurrentMetadata() } }
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession = session
@@ -227,6 +229,14 @@ class PlaybackService : MediaLibraryService() {
         val uuid = MediaIds.parseStation(item.mediaId)?.first ?: return
         val station = graph.library.find(uuid) ?: return
         val updated = item.buildUpon().setMediaMetadata(MediaItems.metadata(this, station, title)).build()
+        runCatching { player.replaceMediaItem(index, updated) }
+    }
+
+    private fun refreshCurrentMetadata() {
+        val index = player.currentMediaItemIndex
+        val item = player.currentMediaItem ?: return
+        val station = MediaIds.parseStation(item.mediaId)?.first?.let { graph.library.find(it) } ?: return
+        val updated = item.buildUpon().setMediaMetadata(MediaItems.metadata(this, station, lastStreamTitle)).build()
         runCatching { player.replaceMediaItem(index, updated) }
     }
 

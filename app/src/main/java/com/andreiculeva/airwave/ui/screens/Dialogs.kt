@@ -14,6 +14,9 @@ import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -32,6 +35,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import com.andreiculeva.airwave.AirwaveApp
 import com.andreiculeva.airwave.data.Station
 
@@ -75,8 +79,13 @@ fun AddStationDialog(onDismiss: () -> Unit) {
 fun FavoriteOptionsDialog(station: Station, onDismiss: () -> Unit) {
     val lib = AirwaveApp.graph.library
     var renaming by remember { mutableStateOf(false) }
+    var changingLogo by remember { mutableStateOf(false) }
     var newName by remember { mutableStateOf(station.name) }
     val uriHandler = LocalUriHandler.current
+    if (changingLogo) {
+        LogoDialog(station, onDismiss)
+        return
+    }
     if (renaming) {
         AlertDialog(
             onDismissRequest = onDismiss,
@@ -95,6 +104,7 @@ fun FavoriteOptionsDialog(station: Station, onDismiss: () -> Unit) {
                 OptionRow(Icons.Rounded.ArrowUpward, "Move up") { lib.moveFavorite(station.uuid, -1); onDismiss() }
                 OptionRow(Icons.Rounded.ArrowDownward, "Move down") { lib.moveFavorite(station.uuid, 1); onDismiss() }
                 OptionRow(Icons.Rounded.Edit, "Rename") { renaming = true }
+                OptionRow(Icons.Rounded.Image, "Change logo") { changingLogo = true }
                 if (station.homepage.startsWith("http")) {
                     OptionRow(Icons.Rounded.Public, "Open website") { runCatching { uriHandler.openUri(station.homepage) }; onDismiss() }
                 }
@@ -142,5 +152,74 @@ fun SleepTimerDialog(active: Boolean, onPick: (Int) -> Unit, onDismiss: () -> Un
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+/** Change a station's logo: pick a picture, use the website's icon, paste an image link, or reset. */
+@Composable
+fun LogoDialog(station: Station, onDismiss: () -> Unit) {
+    val lib = AirwaveApp.graph.library
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var pasting by remember { mutableStateOf(false) }
+    var link by remember { mutableStateOf("") }
+    var working by remember { mutableStateOf(false) }
+    val websiteIcon = com.andreiculeva.airwave.data.Logos.websiteIcon(station.homepage)
+
+    val picker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        working = true
+        scope.launch {
+            val saved = com.andreiculeva.airwave.data.Logos.saveFromGallery(context, station.uuid, uri)
+            working = false
+            if (saved != null) { lib.setLogo(station.uuid, saved); onDismiss() }
+            else android.widget.Toast.makeText(context, "Couldn't read that picture", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Station logo") },
+        text = {
+            Column {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center) {
+                    com.andreiculeva.airwave.ui.components.StationArtwork(station, 96.dp, corner = 22.dp)
+                }
+                Spacer(Modifier.height(12.dp))
+                if (pasting) {
+                    OutlinedTextField(
+                        link, { link = it }, label = { Text("Image link (https://…)") }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                } else {
+                    OptionRow(Icons.Rounded.Image, if (working) "Saving…" else "Choose from your photos") {
+                        picker.launch(
+                            androidx.activity.result.PickVisualMediaRequest(
+                                androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly
+                            )
+                        )
+                    }
+                    if (websiteIcon != null) {
+                        OptionRow(Icons.Rounded.Public, "Use the website's icon") { lib.setLogo(station.uuid, websiteIcon); onDismiss() }
+                    }
+                    OptionRow(Icons.Rounded.Link, "Paste an image link") { pasting = true }
+                    if (lib.hasCustomLogo(station.uuid)) {
+                        OptionRow(Icons.Rounded.Restore, "Reset to original") { lib.setLogo(station.uuid, null); onDismiss() }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            if (pasting) {
+                TextButton(
+                    enabled = link.trim().startsWith("http", ignoreCase = true),
+                    onClick = { lib.setLogo(station.uuid, link.trim()); onDismiss() },
+                ) { Text("Use this logo") }
+            } else TextButton(onClick = onDismiss) { Text("Close") }
+        },
+        dismissButton = { if (pasting) TextButton(onClick = { pasting = false }) { Text("Back") } },
     )
 }
