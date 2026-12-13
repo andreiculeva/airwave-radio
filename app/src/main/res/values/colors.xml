@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="splash_background">#FF101225</color>
+    <color name="splash_background">#FF12142B</color>
     <color name="brand">#FF6C5CE7</color>
     <color name="brand_accent">#FFFF7A59</color>
 </resources>
