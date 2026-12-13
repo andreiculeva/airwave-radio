@@ -51,6 +51,11 @@ jobs:
           mkdir -p dist
           cp app/build/outputs/apk/release/app-release.apk dist/Airwave.apk
 
+      - name: Show signing certificate
+        run: |
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$APKSIGNER" verify --print-certs dist/Airwave.apk | grep -i "SHA-256"
+
       - uses: actions/upload-artifact@v4
         with:
           name: Airwave-apk
