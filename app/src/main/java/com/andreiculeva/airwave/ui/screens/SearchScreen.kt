@@ -1,0 +1,174 @@
+package com.andreiculeva.airwave.ui.screens
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Clear
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SearchOff
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SuggestionChip
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import com.andreiculeva.airwave.AirwaveApp
+import com.andreiculeva.airwave.data.Station
+import com.andreiculeva.airwave.ui.components.EmptyState
+import com.andreiculeva.airwave.ui.components.ErrorBox
+import com.andreiculeva.airwave.ui.components.LoadingBox
+import com.andreiculeva.airwave.ui.components.SectionHeader
+import com.andreiculeva.airwave.ui.components.favoriteIds
+import com.andreiculeva.airwave.ui.components.playerState
+import com.andreiculeva.airwave.ui.components.stationItems
+import kotlinx.coroutines.delay
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun SearchScreen(contentPadding: PaddingValues, onOpenList: (kind: String, value: String, title: String) -> Unit) {
+    val graph = AirwaveApp.graph
+    val player = playerState()
+    val favIds = favoriteIds()
+    var query by rememberSaveable { mutableStateOf("") }
+    var results by remember { mutableStateOf<List<Station>?>(null) }
+    var loading by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    var attempt by remember { mutableStateOf(0) }
+    var recentSearches by remember { mutableStateOf(graph.settings.recentSearches) }
+    val focus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+
+    LaunchedEffect(query, attempt) {
+        val q = query.trim()
+        if (q.length < 2) { results = null; loading = false; failed = false; return@LaunchedEffect }
+        delay(350) // debounce while typing
+        loading = true
+        failed = false
+        results = try {
+            graph.api.smartSearch(q).also { graph.library.remember(it) }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            failed = true; null
+        }
+        loading = false
+    }
+
+    fun commit(q: String) {
+        val clean = q.trim()
+        if (clean.length < 2) return
+        recentSearches = (listOf(clean) + recentSearches.filterNot { it.equals(clean, true) }).take(8)
+        graph.settings.recentSearches = recentSearches
+    }
+
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        TextField(
+            value = query,
+            onValueChange = { query = it },
+            placeholder = { Text("Stations, genres, cities…") },
+            leadingIcon = { Icon(Icons.Rounded.Search, null) },
+            trailingIcon = {
+                if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Rounded.Clear, "Clear") }
+            },
+            singleLine = true,
+            shape = RoundedCornerShape(28.dp),
+            colors = TextFieldDefaults.colors(
+                focusedIndicatorColor = Color.Transparent,
+                unfocusedIndicatorColor = Color.Transparent,
+            ),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { commit(query); keyboard?.hide() }),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .focusRequester(focus),
+        )
+
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + 16.dp),
+        ) {
+            val r = results
+            when {
+                query.trim().length < 2 -> {
+                    if (recentSearches.isNotEmpty()) {
+                        item { SectionHeader("Recent searches", "Clear") { recentSearches = emptyList(); graph.settings.recentSearches = emptyList() } }
+                        item {
+                            FlowRow(
+                                Modifier.padding(horizontal = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                recentSearches.forEach { s ->
+                                    AssistChip(onClick = { query = s }, label = { Text(s) }, leadingIcon = { Icon(Icons.Rounded.History, null) })
+                                }
+                            }
+                        }
+                    }
+                    item { SectionHeader("Browse genres") }
+                    item {
+                        FlowRow(
+                            Modifier.padding(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            FEATURED_GENRES.forEach { (tag, label, emoji) ->
+                                SuggestionChip(onClick = { onOpenList("tag", tag, label) }, label = { Text("$emoji  $label") })
+                            }
+                        }
+                    }
+                }
+                failed -> item { ErrorBox("Search failed. Check your connection.", { attempt++ }) }
+                loading && r == null -> item { LoadingBox() }
+                r != null && r.isEmpty() -> item {
+                    EmptyState(Icons.Rounded.SearchOff, "No stations found", "Try a different spelling, a city or a genre.")
+                }
+                r != null -> {
+                    item {
+                        Text(
+                            "${r.size} stations",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                        )
+                    }
+                    stationItems(r, player, favIds)
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        if (query.isEmpty()) runCatching { focus.requestFocus() }
+    }
+    // remember what people actually played from
+    LaunchedEffect(player.station?.uuid) {
+        if (results?.any { it.uuid == player.station?.uuid } == true) commit(query)
+    }
+}

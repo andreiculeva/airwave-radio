@@ -1,0 +1,179 @@
+package com.andreiculeva.airwave.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.Sell
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.andreiculeva.airwave.AirwaveApp
+import com.andreiculeva.airwave.data.Station
+import com.andreiculeva.airwave.playback.PlayerUiState
+import com.andreiculeva.airwave.ui.components.ErrorBox
+import com.andreiculeva.airwave.ui.components.Load
+import com.andreiculeva.airwave.ui.components.LoadingBox
+import com.andreiculeva.airwave.ui.components.SectionHeader
+import com.andreiculeva.airwave.ui.components.StationTile
+import com.andreiculeva.airwave.ui.components.colorFor
+import com.andreiculeva.airwave.ui.components.playerState
+import com.andreiculeva.airwave.ui.components.rememberLoader
+
+/** Featured genres: radio-browser tag → label + emoji. */
+val FEATURED_GENRES = listOf(
+    Triple("pop", "Pop", "🎤"), Triple("rock", "Rock", "🎸"), Triple("news", "News", "📰"),
+    Triple("dance", "Dance", "🪩"), Triple("jazz", "Jazz", "🎷"), Triple("classical", "Classical", "🎻"),
+    Triple("electronic", "Electronic", "🎛️"), Triple("hip hop", "Hip-Hop", "🎧"), Triple("80s", "80s", "📼"),
+    Triple("chillout", "Chill", "🌙"), Triple("talk", "Talk", "🎙️"), Triple("sports", "Sports", "⚽"),
+    Triple("oldies", "Oldies", "📻"), Triple("lounge", "Lounge", "🍸"), Triple("country", "Country", "🤠"),
+    Triple("latin", "Latin", "💃"),
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ExploreScreen(
+    contentPadding: PaddingValues,
+    onOpenList: (kind: String, value: String, title: String) -> Unit,
+    onOpenDirectory: (String) -> Unit,
+) {
+    val graph = AirwaveApp.graph
+    val player = playerState()
+
+    Scaffold(
+        topBar = { TopAppBar(title = { Text("Explore", style = MaterialTheme.typography.headlineSmall) }) },
+        contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0),
+    ) { inner ->
+        LazyColumn(
+            Modifier.fillMaxSize().padding(inner),
+            contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + 16.dp),
+        ) {
+            item {
+                SectionHeader("Popular in ${graph.countryName}", "See all") {
+                    onOpenList("country", graph.countryCode, graph.countryName)
+                }
+                StationCarousel(graph.countryCode, player) { graph.api.search(countryCode = graph.countryCode, limit = 25) }
+            }
+            item {
+                SectionHeader("Trending worldwide", "See all") { onOpenList("top", "", "Trending worldwide") }
+                StationCarousel("top", player) { graph.api.top(25) }
+            }
+            item {
+                SectionHeader("Genres", "All genres") { onOpenDirectory("genres") }
+            }
+            items(FEATURED_GENRES.chunked(2)) { row ->
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    row.forEach { (tag, label, emoji) ->
+                        GenreCard(label, emoji, Modifier.weight(1f)) { onOpenList("tag", tag, label) }
+                    }
+                    if (row.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+            item {
+                SectionHeader("Browse the directory")
+                BrowseRow(Icons.Rounded.Public, "Countries", "Stations from 200+ countries") { onOpenDirectory("countries") }
+                BrowseRow(Icons.Rounded.Language, "Languages", "Listen in any language") { onOpenDirectory("languages") }
+                BrowseRow(Icons.Rounded.Sell, "All genres & tags", "Thousands of styles, from ambient to zouk") { onOpenDirectory("genres") }
+                Text(
+                    "Station directory by radio-browser.info — a free, community-run database of 50,000+ stations.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(20.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StationCarousel(key: String, player: PlayerUiState, load: suspend () -> List<Station>) {
+    val graph = AirwaveApp.graph
+    val loader = rememberLoader(key) { load().also { graph.library.remember(it) } }
+    when (val s = loader.state) {
+        Load.Loading -> LoadingBox(Modifier.height(150.dp))
+        is Load.Failed -> ErrorBox(s.message, loader.retry)
+        is Load.Ok -> LazyRow(
+            contentPadding = PaddingValues(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            items(s.data.distinctBy { it.uuid }, key = { it.uuid }) { st ->
+                val current = player.station?.uuid == st.uuid
+                StationTile(
+                    st, current, current && player.isPlaying,
+                    onClick = { if (current) graph.player.togglePlay() else graph.player.play(st, s.data) },
+                    modifier = Modifier.width(112.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun GenreCard(label: String, emoji: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val base = colorFor(label)
+    Surface(onClick = onClick, shape = RoundedCornerShape(18.dp), modifier = modifier.height(76.dp)) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .clip(RoundedCornerShape(18.dp))
+                .background(Brush.linearGradient(listOf(base, base.copy(alpha = 0.7f))))
+                .padding(14.dp),
+        ) {
+            Text(label, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.align(Alignment.TopStart))
+            Text(emoji, fontSize = 28.sp, modifier = Modifier.align(Alignment.BottomEnd))
+        }
+    }
+}
+
+@Composable
+private fun BrowseRow(icon: ImageVector, title: String, subtitle: String, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp),
+    ) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.width(16.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}

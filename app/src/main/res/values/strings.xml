@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Airwave</string>
+    <string name="favorites">Favorites</string>
+    <string name="recents">Recently played</string>
+    <string name="near_you">Popular near you</string>
+    <string name="top_stations">Trending worldwide</string>
+    <string name="genres">Genres</string>
+    <string name="countries">Countries</string>
+    <string name="favorite">Favorite</string>
+    <string name="unfavorite">Remove favorite</string>
+</resources>

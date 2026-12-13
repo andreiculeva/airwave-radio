@@ -1,0 +1,610 @@
+package com.andreiculeva.airwave.playback
+
+import android.app.PendingIntent
+import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.Network
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.util.Log
+import androidx.annotation.OptIn
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Metadata
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
+import androidx.media3.extractor.metadata.icy.IcyHeaders
+import androidx.media3.extractor.metadata.icy.IcyInfo
+import androidx.media3.session.CommandButton
+import androidx.media3.session.DefaultMediaNotificationProvider
+import androidx.media3.session.LibraryResult
+import androidx.media3.session.MediaLibraryService
+import androidx.media3.session.MediaLibraryService.LibraryParams
+import androidx.media3.session.MediaLibraryService.MediaLibrarySession
+import androidx.media3.session.MediaSession
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
+import com.andreiculeva.airwave.AirwaveApp
+import com.andreiculeva.airwave.R
+import com.andreiculeva.airwave.data.Station
+import com.andreiculeva.airwave.ui.MainActivity
+import com.google.common.collect.ImmutableList
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.guava.future
+import kotlinx.coroutines.launch
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * The heart of the app: plays streams, exposes the station library to Android Auto / Bluetooth /
+ * the lock screen, reconnects on network drops and resumes automatically when the car connects.
+ */
+@OptIn(UnstableApi::class)
+class PlaybackService : MediaLibraryService() {
+
+    private val graph get() = AirwaveApp.graph
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val handler = Handler(Looper.getMainLooper())
+
+    private lateinit var player: ExoPlayer
+    private lateinit var session: MediaLibrarySession
+    private var connectivity: ConnectivityManager? = null
+
+    // reconnect state
+    private var retryCount = 0
+    private var retryRunnable: Runnable? = null
+    private var pausedAt = 0L
+
+    // sleep timer
+    private var sleepJob: Job? = null
+    private var sleepAt = 0L
+
+    // what's on
+    private var currentUuid: String? = null
+    private var lastStreamTitle: String? = null
+
+    /** Lists shown in Android Auto, kept so next/previous can walk through them. */
+    private val folderCache = ConcurrentHashMap<String, List<Station>>()
+    private val searchCache = ConcurrentHashMap<String, List<Station>>()
+
+    override fun onCreate() {
+        super.onCreate()
+
+        val httpFactory = OkHttpDataSource.Factory(graph.streamClient).setUserAgent(graph.userAgent)
+        val dataSourceFactory = DefaultDataSource.Factory(this, httpFactory)
+        val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
+            .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(6))
+
+        // Generous buffer so short tunnels / dead zones in the car don't interrupt the music.
+        val loadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(30_000, 90_000, 1_500, 4_000)
+            .build()
+
+        player = ExoPlayer.Builder(this)
+            .setMediaSourceFactory(mediaSourceFactory)
+            .setLoadControl(loadControl)
+            .setAudioAttributes(
+                AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),
+                /* handleAudioFocus = */ true,
+            )
+            .setHandleAudioBecomingNoisy(true)
+            .setWakeMode(C.WAKE_MODE_NETWORK)
+            // "previous" should always go to the previous station, never restart the stream
+            .setMaxSeekToPreviousPositionMs(Long.MAX_VALUE / 4)
+            .build()
+        // REPEAT_ONE: if a server ends the stream, reconnect to the same station instead of skipping
+        player.repeatMode = Player.REPEAT_MODE_ONE
+        player.addListener(playerListener)
+
+        val sessionActivity = PendingIntent.getActivity(
+            this, 0,
+            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+
+        session = MediaLibrarySession.Builder(this, player, LibraryCallback())
+            .setSessionActivity(sessionActivity)
+            .build()
+
+        setMediaNotificationProvider(
+            DefaultMediaNotificationProvider.Builder(this).build().apply { setSmallIcon(R.drawable.ic_notification) }
+        )
+
+        connectivity = getSystemService(ConnectivityManager::class.java)
+        runCatching { connectivity?.registerDefaultNetworkCallback(networkCallback) }
+
+        // keep the heart button in sync when favorites change from the app
+        scope.launch { graph.library.favorites.drop(1).collect { updateCustomLayout() } }
+    }
+
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession = session
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        // keep playing in the background when the app is swiped away; otherwise shut down
+        if (!player.playWhenReady || player.mediaItemCount == 0) stopSelf()
+    }
+
+    override fun onDestroy() {
+        runCatching { connectivity?.unregisterNetworkCallback(networkCallback) }
+        cancelRetry()
+        sleepJob?.cancel()
+        scope.cancel()
+        session.release()
+        player.release()
+        super.onDestroy()
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Player events: reconnecting, metadata, history
+    // ---------------------------------------------------------------------------------------------
+
+    private val playerListener = object : Player.Listener {
+
+        override fun onPlayerError(error: PlaybackException) {
+            Log.w(TAG, "Playback error (${error.errorCodeName}), will reconnect", error)
+            if (player.playWhenReady) scheduleRetry()
+        }
+
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            if (playbackState == Player.STATE_READY) {
+                retryCount = 0
+                cancelRetry()
+            }
+        }
+
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            if (playWhenReady) {
+                graph.settings.resumeIntent = true
+                val wasPausedFor = if (pausedAt > 0) SystemClock.elapsedRealtime() - pausedAt else 0L
+                pausedAt = 0L
+                when {
+                    player.playbackState == Player.STATE_IDLE && player.mediaItemCount > 0 -> handler.post { player.prepare() }
+                    // jump back to "live" after a longer pause instead of playing stale audio
+                    wasPausedFor > 20_000 && player.mediaItemCount > 0 -> handler.post { goLive() }
+                }
+            } else {
+                pausedAt = SystemClock.elapsedRealtime()
+                cancelRetry()
+                // A car/headphone disconnect keeps the intent, so Android Auto can continue next time.
+                if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST ||
+                    reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS
+                ) {
+                    graph.settings.resumeIntent = false
+                }
+            }
+        }
+
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            val uuid = mediaItem?.mediaId?.let { MediaIds.parseStation(it)?.first }
+            if (uuid == null || uuid == currentUuid) return
+            currentUuid = uuid
+            lastStreamTitle = null
+            retryCount = 0
+            graph.library.find(uuid)?.let { station ->
+                graph.library.onPlayed(station)
+                if (!station.custom) scope.launch(Dispatchers.IO) { graph.api.registerClick(station.uuid) }
+            }
+            updateCustomLayout()
+        }
+
+        override fun onMetadata(metadata: Metadata) {
+            for (i in 0 until metadata.length()) {
+                when (val entry = metadata.get(i)) {
+                    is IcyInfo -> applyStreamTitle(entry.title)
+                    is IcyHeaders -> Unit
+                }
+            }
+        }
+    }
+
+    /** Shows "Artist – Song" from the stream as the title everywhere (app, lock screen, car). */
+    private fun applyStreamTitle(raw: String?) {
+        val title = raw?.trim()?.trim('-', ' ')?.takeIf { it.length > 1 }
+        if (title == lastStreamTitle) return
+        lastStreamTitle = title
+        val index = player.currentMediaItemIndex
+        val item = player.currentMediaItem ?: return
+        val uuid = MediaIds.parseStation(item.mediaId)?.first ?: return
+        val station = graph.library.find(uuid) ?: return
+        val updated = item.buildUpon().setMediaMetadata(MediaItems.metadata(this, station, title)).build()
+        runCatching { player.replaceMediaItem(index, updated) }
+    }
+
+    private fun goLive() {
+        if (player.mediaItemCount == 0) return
+        player.seekToDefaultPosition()
+        if (player.playbackState == Player.STATE_IDLE) player.prepare()
+    }
+
+    private fun scheduleRetry() {
+        if (retryRunnable != null) return
+        val delayMs = minOf(30_000L, 1_000L shl minOf(retryCount, 5))
+        retryCount++
+        val runnable = Runnable {
+            retryRunnable = null
+            if (player.playWhenReady && player.mediaItemCount > 0) {
+                Log.i(TAG, "Reconnecting (attempt $retryCount)")
+                player.seekToDefaultPosition()
+                player.prepare()
+            }
+        }
+        retryRunnable = runnable
+        handler.postDelayed(runnable, delayMs)
+    }
+
+    private fun cancelRetry() {
+        retryRunnable?.let { handler.removeCallbacks(it) }
+        retryRunnable = null
+    }
+
+    /** Network came back: reconnect right away instead of waiting for the back-off. */
+    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+            handler.post {
+                val pending = retryRunnable ?: return@post
+                handler.removeCallbacks(pending)
+                retryCount = 0
+                pending.run()
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Building playlists
+    // ---------------------------------------------------------------------------------------------
+
+    private suspend fun stationFor(uuid: String): Station? {
+        graph.library.find(uuid)?.let { return it }
+        if (uuid.startsWith("custom-")) return null
+        return runCatching { graph.api.byUuids(listOf(uuid)).firstOrNull() }.getOrNull()?.also { graph.library.remember(it) }
+    }
+
+    private suspend fun resolveItem(station: Station, parent: String): MediaItem =
+        MediaItems.playable(this, station, parent, StreamResolver.resolve(station.streamUrl))
+
+    private suspend fun resolveAll(stations: List<Station>, parent: String): List<MediaItem> = kotlinx.coroutines.coroutineScope {
+        stations.map { s -> async { resolveItem(s, parent) } }.awaitAll()
+    }
+
+    /** Picking one station from a list queues the whole list, so next/previous switch stations. */
+    private suspend fun expandToPlaylist(station: Station, parent: String): Pair<List<Station>, Int> {
+        val list = when {
+            parent.isNotEmpty() -> folderCache[parent] ?: runCatching { loadFolder(parent) }.getOrNull()
+            graph.library.isFavorite(station.uuid) -> graph.library.favorites.value
+            else -> null
+        }?.take(MAX_QUEUE)
+        val index = list?.indexOfFirst { it.uuid == station.uuid } ?: -1
+        return if (list != null && index >= 0) list to index else listOf(station) to 0
+    }
+
+    private suspend fun searchStations(query: String): List<Station> {
+        searchCache[query]?.let { return it }
+        // Voice search like "Radio Deejay" or "jazz": check favorites first, then the directory
+        val q = query.trim()
+        val local = graph.library.favorites.value.filter { it.name.contains(q, ignoreCase = true) }
+        val remote = runCatching { graph.api.smartSearch(q, limit = 50) }.getOrDefault(emptyList())
+        val ids = local.map { it.uuid }.toHashSet()
+        return (local + remote.filter { ids.add(it.uuid) }).also {
+            graph.library.remember(it)
+            searchCache[query] = it
+        }
+    }
+
+    private suspend fun lastSessionPlaylist(): MediaSession.MediaItemsWithStartPosition? {
+        val station = graph.library.lastStation ?: return null
+        val (list, index) = expandToPlaylist(station, "")
+        return MediaSession.MediaItemsWithStartPosition(resolveAll(list, ""), index, C.TIME_UNSET)
+    }
+
+    private fun resumeLastStation() {
+        scope.launch {
+            val playlist = lastSessionPlaylist() ?: return@launch
+            if (player.isPlaying) return@launch
+            player.setMediaItems(playlist.mediaItems, playlist.startIndex, C.TIME_UNSET)
+            player.prepare()
+            player.play()
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Android Auto / media browser tree
+    // ---------------------------------------------------------------------------------------------
+
+    private suspend fun loadFolder(id: String): List<Station> {
+        val lib = graph.library
+        val stations = when {
+            id == MediaIds.FAVORITES -> lib.favorites.value
+            id == MediaIds.RECENTS -> lib.recents.value
+            id == MediaIds.LOCAL -> graph.api.search(countryCode = graph.countryCode, limit = 100)
+            id == MediaIds.TOP -> graph.api.top(100)
+            id.startsWith(MediaIds.GENRE_PREFIX) -> graph.api.search(tag = id.removePrefix(MediaIds.GENRE_PREFIX), limit = 100)
+            id.startsWith(MediaIds.COUNTRY_PREFIX) -> graph.api.search(countryCode = id.removePrefix(MediaIds.COUNTRY_PREFIX), limit = 100)
+            else -> emptyList()
+        }
+        lib.remember(stations)
+        folderCache[id] = stations
+        return stations
+    }
+
+    private fun rootChildren(): List<MediaItem> = listOf(
+        MediaItems.folder(this, MediaIds.FAVORITES, "Favorites", iconRes = R.drawable.ic_folder_favorites, childrenAsGrid = true),
+        MediaItems.folder(this, MediaIds.RECENTS, "Recent", iconRes = R.drawable.ic_folder_recents),
+        MediaItems.folder(this, MediaIds.LOCAL, "Popular in ${graph.countryName}", iconRes = R.drawable.ic_folder_local),
+        MediaItems.folder(this, MediaIds.TOP, "Trending worldwide", iconRes = R.drawable.ic_folder_trending),
+        MediaItems.folder(this, MediaIds.GENRES, "Genres", iconRes = R.drawable.ic_folder_genres, mediaType = MediaMetadata.MEDIA_TYPE_FOLDER_GENRES),
+        MediaItems.folder(this, MediaIds.COUNTRIES, "Countries", iconRes = R.drawable.ic_folder_countries, mediaType = MediaMetadata.MEDIA_TYPE_FOLDER_MIXED),
+    )
+
+    private suspend fun childrenOf(parentId: String): List<MediaItem> = when (parentId) {
+        MediaIds.ROOT -> rootChildren()
+        MediaIds.GENRES -> CAR_GENRES.map { (tag, label) ->
+            MediaItems.folder(this, MediaIds.GENRE_PREFIX + tag, label)
+        }
+        MediaIds.COUNTRIES -> runCatching { graph.api.countries() }.getOrDefault(emptyList()).take(80).map { c ->
+            MediaItems.folder(this, MediaIds.COUNTRY_PREFIX + c.code, "${com.andreiculeva.airwave.data.flagEmoji(c.code)} ${c.name}", "${c.stationCount} stations")
+        }
+        else -> loadFolder(parentId).map { MediaItems.browseStation(this, it, parentId) }
+    }
+
+    private inner class LibraryCallback : MediaLibrarySession.Callback {
+
+        override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
+            val sessionCommands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
+                .add(CMD_TOGGLE_FAVORITE)
+                .add(CMD_SLEEP_TIMER)
+                .build()
+            // Live radio: no seeking / ±10s buttons
+            val playerCommands = MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS.buildUpon()
+                .remove(Player.COMMAND_SEEK_BACK)
+                .remove(Player.COMMAND_SEEK_FORWARD)
+                .remove(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)
+                .build()
+            return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                .setAvailableSessionCommands(sessionCommands)
+                .setAvailablePlayerCommands(playerCommands)
+                .setCustomLayout(customLayout())
+                .build()
+        }
+
+        override fun onPostConnect(session: MediaSession, controller: MediaSession.ControllerInfo) {
+            // Car started: continue the radio if it was playing when the car was switched off.
+            if (controller.packageName in CAR_PACKAGES &&
+                graph.settings.autoPlayInCar.value &&
+                graph.settings.resumeIntent &&
+                !player.isPlaying
+            ) {
+                Log.i(TAG, "Android Auto connected, resuming last station")
+                resumeLastStation()
+            }
+        }
+
+        override fun onGetLibraryRoot(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<MediaItem>> {
+            val root = MediaItems.folder(this@PlaybackService, MediaIds.ROOT, "Airwave", mediaType = MediaMetadata.MEDIA_TYPE_FOLDER_MIXED)
+            val rootParams = LibraryParams.Builder().setExtras(MediaItems.rootExtras()).build()
+            return Futures.immediateFuture(LibraryResult.ofItem(root, rootParams))
+        }
+
+        override fun onGetChildren(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            parentId: String,
+            page: Int,
+            pageSize: Int,
+            params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = scope.future {
+            try {
+                val all = childrenOf(parentId)
+                val from = (page * pageSize).coerceAtMost(all.size)
+                val to = (from + pageSize).coerceAtMost(all.size)
+                LibraryResult.ofItemList(ImmutableList.copyOf(all.subList(from, to)), params)
+            } catch (e: Exception) {
+                Log.w(TAG, "Browse $parentId failed", e)
+                LibraryResult.ofError(LibraryResult.RESULT_ERROR_IO)
+            }
+        }
+
+        override fun onGetItem(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            mediaId: String,
+        ): ListenableFuture<LibraryResult<MediaItem>> = scope.future {
+            val parsed = MediaIds.parseStation(mediaId)
+            val station = if (parsed != null) stationFor(parsed.first) else null
+            if (parsed != null && station != null) LibraryResult.ofItem(MediaItems.browseStation(this@PlaybackService, station, parsed.second), null)
+            else rootChildren().firstOrNull { it.mediaId == mediaId }?.let { LibraryResult.ofItem(it, null) }
+                ?: LibraryResult.ofError(LibraryResult.RESULT_ERROR_BAD_VALUE)
+        }
+
+        override fun onSearch(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            query: String,
+            params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<Void>> = scope.future {
+            val results = searchStations(query)
+            session.notifySearchResultChanged(browser, query, results.size, params)
+            LibraryResult.ofVoid()
+        }
+
+        override fun onGetSearchResult(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            query: String,
+            page: Int,
+            pageSize: Int,
+            params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = scope.future {
+            val results = searchStations(query)
+            folderCache["search:$query"] = results
+            val from = (page * pageSize).coerceAtMost(results.size)
+            val to = (from + pageSize).coerceAtMost(results.size)
+            LibraryResult.ofItemList(
+                ImmutableList.copyOf(results.subList(from, to).map { MediaItems.browseStation(this@PlaybackService, it, "search:$query") }),
+                params,
+            )
+        }
+
+        override fun onAddMediaItems(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            mediaItems: MutableList<MediaItem>,
+        ): ListenableFuture<MutableList<MediaItem>> = scope.future {
+            mediaItems.mapNotNull { item -> resolveRequest(item)?.let { (station, parent) -> resolveItem(station, parent) } }.toMutableList()
+        }
+
+        override fun onSetMediaItems(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            mediaItems: MutableList<MediaItem>,
+            startIndex: Int,
+            startPositionMs: Long,
+        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = scope.future {
+            if (mediaItems.size == 1) {
+                val (station, parent) = resolveRequest(mediaItems[0])
+                    ?: throw IllegalArgumentException("Unknown station ${mediaItems[0].mediaId}")
+                val (list, index) = expandToPlaylist(station, parent)
+                MediaSession.MediaItemsWithStartPosition(resolveAll(list, parent), index, C.TIME_UNSET)
+            } else {
+                val resolved = mediaItems.mapNotNull { item -> resolveRequest(item)?.let { resolveItem(it.first, it.second) } }
+                MediaSession.MediaItemsWithStartPosition(resolved, startIndex.coerceIn(0, maxOf(0, resolved.lastIndex)), C.TIME_UNSET)
+            }
+        }
+
+        /** Called by Android Auto, the system media controls and Bluetooth "play" when nothing is loaded. */
+        override fun onPlaybackResumption(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = scope.future {
+            lastSessionPlaylist() ?: throw UnsupportedOperationException("Nothing played yet")
+        }
+
+        override fun onCustomCommand(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            customCommand: SessionCommand,
+            args: Bundle,
+        ): ListenableFuture<SessionResult> {
+            when (customCommand.customAction) {
+                ACTION_TOGGLE_FAVORITE -> {
+                    val uuid = player.currentMediaItem?.mediaId?.let { MediaIds.parseStation(it)?.first }
+                    graph.library.find(uuid ?: "")?.let { graph.library.toggleFavorite(it) }
+                    updateCustomLayout()
+                }
+                ACTION_SLEEP_TIMER -> setSleepTimer(args.getInt(EXTRA_MINUTES, 0))
+                else -> return Futures.immediateFuture(SessionResult(SessionResult.RESULT_ERROR_NOT_SUPPORTED))
+            }
+            return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+        }
+    }
+
+    /** Media ID → station (+ the folder it was picked from). Handles voice search ("play jazz on Airwave"). */
+    private suspend fun resolveRequest(item: MediaItem): Pair<Station, String>? {
+        MediaIds.parseStation(item.mediaId)?.let { (uuid, parent) ->
+            return stationFor(uuid)?.let { it to parent }
+        }
+        val query = item.requestMetadata.searchQuery?.toString()
+        if (!query.isNullOrBlank()) {
+            return searchStations(query).firstOrNull()?.let { it to "search:$query" }
+        }
+        if (item.mediaId.isEmpty() && query != null) {
+            // empty voice query ("play Airwave"): last station
+            return graph.library.lastStation?.let { it to "" }
+        }
+        return null
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Favorite button & sleep timer
+    // ---------------------------------------------------------------------------------------------
+
+    private fun customLayout(): ImmutableList<CommandButton> {
+        val uuid = player.currentMediaItem?.mediaId?.let { MediaIds.parseStation(it)?.first }
+        val fav = uuid != null && graph.library.isFavorite(uuid)
+        @Suppress("DEPRECATION")
+        val button = CommandButton.Builder()
+            .setDisplayName(getString(if (fav) R.string.unfavorite else R.string.favorite))
+            .setIconResId(if (fav) R.drawable.ic_heart else R.drawable.ic_heart_outline)
+            .setSessionCommand(CMD_TOGGLE_FAVORITE)
+            .build()
+        return ImmutableList.of(button)
+    }
+
+    private fun updateCustomLayout() {
+        if (::session.isInitialized) session.setCustomLayout(customLayout())
+    }
+
+    private fun setSleepTimer(minutes: Int) {
+        sleepJob?.cancel()
+        sleepAt = if (minutes > 0) System.currentTimeMillis() + minutes * 60_000L else 0L
+        publishSleep()
+        if (minutes <= 0) return
+        sleepJob = scope.launch {
+            delay(minutes * 60_000L - 15_000L)
+            // gentle 15 s fade-out
+            for (step in 15 downTo 1) {
+                player.volume = step / 15f
+                delay(1_000)
+            }
+            player.pause()
+            player.volume = 1f
+            sleepAt = 0L
+            publishSleep()
+        }
+    }
+
+    private fun publishSleep() {
+        session.setSessionExtras(Bundle().apply { putLong(EXTRA_SLEEP_AT, sleepAt) })
+    }
+
+    companion object {
+        private const val TAG = "PlaybackService"
+        private const val MAX_QUEUE = 100
+
+        const val ACTION_TOGGLE_FAVORITE = "airwave.TOGGLE_FAVORITE"
+        const val ACTION_SLEEP_TIMER = "airwave.SLEEP_TIMER"
+        const val EXTRA_MINUTES = "minutes"
+        const val EXTRA_SLEEP_AT = "sleep_at"
+
+        val CMD_TOGGLE_FAVORITE = SessionCommand(ACTION_TOGGLE_FAVORITE, Bundle.EMPTY)
+        val CMD_SLEEP_TIMER = SessionCommand(ACTION_SLEEP_TIMER, Bundle.EMPTY)
+
+        private val CAR_PACKAGES = setOf(
+            "com.google.android.projection.gearhead", // Android Auto
+            "com.google.android.carassistant",
+            "com.google.android.apps.automotive.media", // Android Automotive OS
+        )
+
+        /** Genres shown in the car (tag on radio-browser → label). */
+        val CAR_GENRES = listOf(
+            "pop" to "Pop", "rock" to "Rock", "news" to "News", "dance" to "Dance", "hits" to "Hits",
+            "jazz" to "Jazz", "classical" to "Classical", "electronic" to "Electronic", "hip hop" to "Hip-Hop",
+            "80s" to "80s", "90s" to "90s", "oldies" to "Oldies", "chillout" to "Chillout", "lounge" to "Lounge",
+            "talk" to "Talk", "sports" to "Sports", "country" to "Country", "latin" to "Latin", "reggae" to "Reggae",
+            "metal" to "Metal", "soul" to "Soul", "blues" to "Blues", "ambient" to "Ambient", "italian" to "Italian",
+        )
+    }
+}
