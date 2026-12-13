@@ -36,7 +36,12 @@ class RadioBrowserApi(
     private val cache = ConcurrentHashMap<String, Pair<Long, String>>()
     private val cacheTtlMs = 10 * 60 * 1000L
 
-    private suspend fun discoverServers() = discoverLock.withLock {
+    private suspend fun discoverServers() {
+        if (discovered) return
+        discoverLock.withLock { discoverLocked() }
+    }
+
+    private fun discoverLocked() {
         if (discovered) return
         discovered = true
         try {
