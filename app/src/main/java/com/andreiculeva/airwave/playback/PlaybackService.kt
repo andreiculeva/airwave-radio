@@ -75,6 +75,41 @@ class PlaybackService : MediaLibraryService() {
     private var retryRunnable: Runnable? = null
     private var pausedAt = 0L
 
+    // auto-resume in the car
+    private var carPauseAt = 0L
+    private var lastCarResume = 0L
+    private val clearIntentAfterCarPause = Runnable {
+        // the car is still there, so that pause was a real "stop" from the driver
+        if (carPauseAt != 0L && !player.playWhenReady) graph.settings.resumeIntent = false
+        carPauseAt = 0L
+    }
+    private val audioDeviceCallback = object : android.media.AudioDeviceCallback() {
+        override fun onAudioDevicesRemoved(removed: Array<out android.media.AudioDeviceInfo>?) {
+            // car audio disappeared right after the car's pause: the car was switched off, keep resuming
+            if (carPauseAt != 0L && SystemClock.elapsedRealtime() - carPauseAt < CAR_PAUSE_WINDOW_MS) {
+                handler.removeCallbacks(clearIntentAfterCarPause)
+                carPauseAt = 0L
+                graph.settings.resumeIntent = true
+                Log.i(TAG, "Car switched off while playing; will resume next time")
+            }
+        }
+    }
+
+    private fun startCarPauseWindow() {
+        carPauseAt = SystemClock.elapsedRealtime()
+        handler.removeCallbacks(clearIntentAfterCarPause)
+        handler.postDelayed(clearIntentAfterCarPause, CAR_PAUSE_WINDOW_MS)
+    }
+
+    private fun maybeResumeForCar() {
+        val now = SystemClock.elapsedRealtime()
+        if (!graph.settings.autoPlayInCar.value || !graph.settings.resumeIntent) return
+        if (player.playWhenReady || now - lastCarResume < 60_000) return
+        lastCarResume = now
+        Log.i(TAG, "Android Auto connected, resuming last station")
+        resumeLastStation()
+    }
+
     // sleep timer
     private var sleepJob: Job? = null
     private var sleepAt = 0L
@@ -130,6 +165,10 @@ class PlaybackService : MediaLibraryService() {
             DefaultMediaNotificationProvider.Builder(this).build().apply { setSmallIcon(R.drawable.ic_notification) }
         )
 
+        runCatching {
+            getSystemService(android.media.AudioManager::class.java)?.registerAudioDeviceCallback(audioDeviceCallback, handler)
+        }
+
         connectivity = getSystemService(ConnectivityManager::class.java)
         runCatching { connectivity?.registerDefaultNetworkCallback(networkCallback) }
 
@@ -148,6 +187,8 @@ class PlaybackService : MediaLibraryService() {
 
     override fun onDestroy() {
         runCatching { connectivity?.unregisterNetworkCallback(networkCallback) }
+        runCatching { getSystemService(android.media.AudioManager::class.java)?.unregisterAudioDeviceCallback(audioDeviceCallback) }
+        handler.removeCallbacks(clearIntentAfterCarPause)
         cancelRetry()
         sleepJob?.cancel()
         scope.cancel()
@@ -177,6 +218,8 @@ class PlaybackService : MediaLibraryService() {
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
             if (playWhenReady) {
                 graph.settings.resumeIntent = true
+                carPauseAt = 0L
+                handler.removeCallbacks(clearIntentAfterCarPause)
                 val wasPausedFor = if (pausedAt > 0) SystemClock.elapsedRealtime() - pausedAt else 0L
                 pausedAt = 0L
                 when {
@@ -188,9 +231,11 @@ class PlaybackService : MediaLibraryService() {
                 pausedAt = SystemClock.elapsedRealtime()
                 cancelRetry()
                 // A car/headphone disconnect keeps the intent, so Android Auto can continue next time.
-                if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST ||
-                    reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS
-                ) {
+                if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) {
+                    val byCar = runCatching { session.controllerForCurrentRequest?.packageName in CAR_PACKAGES }.getOrDefault(false)
+                    // Android Auto also sends "pause" when the car is switched off: wait to see if the car goes away
+                    if (byCar) startCarPauseWindow() else graph.settings.resumeIntent = false
+                } else if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS) {
                     graph.settings.resumeIntent = false
                 }
             }
@@ -432,6 +477,9 @@ class PlaybackService : MediaLibraryService() {
                 .remove(Player.COMMAND_SEEK_FORWARD)
                 .remove(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)
                 .build()
+            // Car started: continue the radio if it was playing when the car was switched off.
+            // (Android Auto connects in compatibility mode, where onPostConnect is never called.)
+            if (controller.packageName in CAR_PACKAGES) handler.postDelayed({ maybeResumeForCar() }, 800)
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                 .setAvailableSessionCommands(sessionCommands)
                 .setAvailablePlayerCommands(playerCommands)
@@ -441,14 +489,7 @@ class PlaybackService : MediaLibraryService() {
 
         override fun onPostConnect(session: MediaSession, controller: MediaSession.ControllerInfo) {
             // Car started: continue the radio if it was playing when the car was switched off.
-            if (controller.packageName in CAR_PACKAGES &&
-                graph.settings.autoPlayInCar.value &&
-                graph.settings.resumeIntent &&
-                !player.isPlaying
-            ) {
-                Log.i(TAG, "Android Auto connected, resuming last station")
-                resumeLastStation()
-            }
+            if (controller.packageName in CAR_PACKAGES) maybeResumeForCar()
         }
 
         override fun onGetLibraryRoot(
@@ -675,6 +716,7 @@ class PlaybackService : MediaLibraryService() {
     companion object {
         private const val TAG = "PlaybackService"
         private const val MAX_QUEUE = 100
+        private const val CAR_PAUSE_WINDOW_MS = 20_000L
 
         const val ACTION_TOGGLE_FAVORITE = "airwave.TOGGLE_FAVORITE"
         const val ACTION_SLEEP_TIMER = "airwave.SLEEP_TIMER"
