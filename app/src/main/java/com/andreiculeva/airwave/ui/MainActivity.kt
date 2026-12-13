@@ -1,11 +1,13 @@
 package com.andreiculeva.airwave.ui
 
+import com.andreiculeva.airwave.R
+import androidx.compose.ui.res.stringResource
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -56,7 +58,7 @@ import com.andreiculeva.airwave.ui.screens.SettingsScreen
 import com.andreiculeva.airwave.ui.screens.StationListScreen
 import com.andreiculeva.airwave.ui.theme.AirwaveTheme
 
-class MainActivity : ComponentActivity() {
+class MainActivity : AppCompatActivity() {
 
     private val requestNotifications =
         registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
@@ -102,12 +104,12 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private data class Tab(val route: String, val label: String, val icon: ImageVector)
+private data class Tab(val route: String, val label: Int, val icon: ImageVector)
 
 private val tabs = listOf(
-    Tab("home", "Home", Icons.Rounded.Home),
-    Tab("explore", "Explore", Icons.Rounded.Explore),
-    Tab("search", "Search", Icons.Rounded.Search),
+    Tab("home", R.string.home, Icons.Rounded.Home),
+    Tab("explore", R.string.explore, Icons.Rounded.Explore),
+    Tab("search", R.string.search, Icons.Rounded.Search),
 )
 
 private fun enc(s: String): String = android.net.Uri.encode(s)
@@ -144,7 +146,7 @@ fun AirwaveRoot() {
                                     }
                                 },
                                 icon = { Icon(tab.icon, null) },
-                                label = { Text(tab.label) },
+                                label = { Text(stringResource(tab.label)) },
                             )
                         }
                     }

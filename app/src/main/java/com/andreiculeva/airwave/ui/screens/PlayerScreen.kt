@@ -1,5 +1,8 @@
 package com.andreiculeva.airwave.ui.screens
 
+import com.andreiculeva.airwave.ui.components.statusLabel
+import com.andreiculeva.airwave.R
+import androidx.compose.ui.res.stringResource
 import android.content.Intent
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
@@ -124,20 +127,20 @@ fun PlayerScreen(onClose: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onClose) { Icon(Icons.Rounded.KeyboardArrowDown, "Close", tint = onBg, modifier = Modifier.size(32.dp)) }
+                IconButton(onClick = onClose) { Icon(Icons.Rounded.KeyboardArrowDown, stringResource(R.string.close), tint = onBg, modifier = Modifier.size(32.dp)) }
                 Text(
-                    "NOW PLAYING",
+                    stringResource(R.string.now_playing).uppercase(),
                     style = MaterialTheme.typography.labelMedium,
                     color = onBg.copy(alpha = 0.75f),
                     textAlign = TextAlign.Center,
                     modifier = Modifier.weight(1f),
                 )
                 IconButton(onClick = {
-                    val text = "Listening to ${station.name} on Airwave" +
+                    val text = context.getString(R.string.share_text, station.name) +
                         (state.streamTitle?.let { " — $it" } ?: "") +
                         (if (station.homepage.isNotBlank()) "\n${station.homepage}" else "")
                     context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))
-                }) { Icon(Icons.Rounded.Share, "Share", tint = onBg) }
+                }) { Icon(Icons.Rounded.Share, stringResource(R.string.share), tint = onBg) }
             }
 
             Spacer(Modifier.weight(0.6f))
@@ -153,7 +156,7 @@ fun PlayerScreen(onClose: () -> Unit) {
                     onClick = { showLogo = true },
                     modifier = Modifier.padding(10.dp).size(40.dp),
                     colors = IconButtonDefaults.filledIconButtonColors(containerColor = darkBase.copy(alpha = 0.7f), contentColor = onBg),
-                ) { Icon(Icons.Rounded.Edit, "Change logo", modifier = Modifier.size(20.dp)) }
+                ) { Icon(Icons.Rounded.Edit, stringResource(R.string.change_logo), modifier = Modifier.size(20.dp)) }
             }
             Spacer(Modifier.weight(0.5f))
 
@@ -166,7 +169,7 @@ fun PlayerScreen(onClose: () -> Unit) {
             )
             Spacer(Modifier.height(6.dp))
             AnimatedContent(
-                targetState = state.streamTitle ?: state.statusText,
+                targetState = state.streamTitle ?: statusLabel(state),
                 transitionSpec = { fadeIn(tween(300)) togetherWith fadeOut(tween(300)) },
                 label = "title",
             ) { text ->
@@ -181,8 +184,9 @@ fun PlayerScreen(onClose: () -> Unit) {
             }
             Spacer(Modifier.height(10.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), modifier = Modifier.fillMaxWidth()) {
+                val liveLabel = stringResource(R.string.live)
                 val chips = buildList {
-                    if (state.isPlaying && state.streamTitle != null) add("● LIVE")
+                    if (state.isPlaying) add(liveLabel)
                     if (station.country.isNotBlank()) add(station.country)
                     addAll(station.tagList.take(2))
                     if (station.quality.isNotBlank()) add(station.quality)
@@ -203,7 +207,7 @@ fun PlayerScreen(onClose: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClick = { graph.player.previous() }, enabled = state.hasQueue, modifier = Modifier.size(64.dp)) {
-                    Icon(Icons.Rounded.SkipPrevious, "Previous station", tint = onBg.copy(alpha = if (state.hasQueue) 1f else 0.3f), modifier = Modifier.size(40.dp))
+                    Icon(Icons.Rounded.SkipPrevious, stringResource(R.string.previous_station), tint = onBg.copy(alpha = if (state.hasQueue) 1f else 0.3f), modifier = Modifier.size(40.dp))
                 }
                 Box(contentAlignment = Alignment.Center) {
                     if (state.wantsToPlay && (state.isBuffering || state.isReconnecting)) {
@@ -217,13 +221,13 @@ fun PlayerScreen(onClose: () -> Unit) {
                     ) {
                         Icon(
                             if (state.wantsToPlay) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                            if (state.wantsToPlay) "Pause" else "Play",
+                            stringResource(if (state.wantsToPlay) R.string.pause else R.string.play),
                             modifier = Modifier.size(48.dp),
                         )
                     }
                 }
                 IconButton(onClick = { graph.player.next() }, enabled = state.hasQueue, modifier = Modifier.size(64.dp)) {
-                    Icon(Icons.Rounded.SkipNext, "Next station", tint = onBg.copy(alpha = if (state.hasQueue) 1f else 0.3f), modifier = Modifier.size(40.dp))
+                    Icon(Icons.Rounded.SkipNext, stringResource(R.string.next_station), tint = onBg.copy(alpha = if (state.hasQueue) 1f else 0.3f), modifier = Modifier.size(40.dp))
                 }
             }
 
@@ -238,7 +242,7 @@ fun PlayerScreen(onClose: () -> Unit) {
                 FavoriteButton(station.uuid in favIds, { graph.library.toggleFavorite(station) }, tint = if (station.uuid in favIds) Color(0xFFFF7A90) else onBg)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { showSleep = true }) {
-                        Icon(Icons.Rounded.Bedtime, "Sleep timer", tint = if (state.sleepAt > 0) Color(0xFFFFD479) else onBg)
+                        Icon(Icons.Rounded.Bedtime, stringResource(R.string.sleep_timer), tint = if (state.sleepAt > 0) Color(0xFFFFD479) else onBg)
                     }
                     if (state.sleepAt > 0) {
                         val left = ((state.sleepAt - now) / 1000).coerceAtLeast(0)
@@ -248,7 +252,7 @@ fun PlayerScreen(onClose: () -> Unit) {
                 IconButton(
                     onClick = { runCatching { uriHandler.openUri(station.homepage) } },
                     enabled = station.homepage.startsWith("http"),
-                ) { Icon(Icons.Rounded.Public, "Station website", tint = onBg.copy(alpha = if (station.homepage.startsWith("http")) 1f else 0.3f)) }
+                ) { Icon(Icons.Rounded.Public, stringResource(R.string.website), tint = onBg.copy(alpha = if (station.homepage.startsWith("http")) 1f else 0.3f)) }
             }
         }
     }

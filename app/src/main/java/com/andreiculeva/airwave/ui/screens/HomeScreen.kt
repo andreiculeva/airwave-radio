@@ -1,5 +1,7 @@
 package com.andreiculeva.airwave.ui.screens
 
+import com.andreiculeva.airwave.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -63,10 +65,10 @@ fun HomeScreen(contentPadding: PaddingValues, onOpenSettings: () -> Unit, onOpen
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             TopAppBar(
-                title = { Text(greeting(), style = MaterialTheme.typography.headlineSmall) },
+                title = { Text(stringResource(greeting()), style = MaterialTheme.typography.headlineSmall) },
                 actions = {
-                    IconButton(onClick = { showAdd = true }) { Icon(Icons.Rounded.Add, "Add station by link") }
-                    IconButton(onClick = onOpenSettings) { Icon(Icons.Rounded.Settings, "Settings") }
+                    IconButton(onClick = { showAdd = true }) { Icon(Icons.Rounded.Add, stringResource(R.string.add_station_by_link)) }
+                    IconButton(onClick = onOpenSettings) { Icon(Icons.Rounded.Settings, stringResource(R.string.settings)) }
                 },
                 scrollBehavior = scrollBehavior,
             )
@@ -82,7 +84,7 @@ fun HomeScreen(contentPadding: PaddingValues, onOpenSettings: () -> Unit, onOpen
         ) {
             if (recents.isNotEmpty()) {
                 fullWidth {
-                    SectionHeader("Recently played", "Clear") { graph.library.clearRecents() }
+                    SectionHeader(stringResource(R.string.recently_played), stringResource(R.string.clear)) { graph.library.clearRecents() }
                 }
                 fullWidth {
                     LazyRow(
@@ -102,7 +104,7 @@ fun HomeScreen(contentPadding: PaddingValues, onOpenSettings: () -> Unit, onOpen
             }
 
             if (favorites.isNotEmpty()) {
-                fullWidth { SectionHeader("Favorites") }
+                fullWidth { SectionHeader(stringResource(R.string.favorites)) }
                 items(favorites, key = { "f" + it.uuid }) { s ->
                     val current = player.station?.uuid == s.uuid
                     StationTile(
@@ -113,7 +115,7 @@ fun HomeScreen(contentPadding: PaddingValues, onOpenSettings: () -> Unit, onOpen
                 }
                 fullWidth {
                     Text(
-                        "Tip: long-press a favorite to reorder, rename or remove it.",
+                        stringResource(R.string.favorites_tip),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -123,8 +125,8 @@ fun HomeScreen(contentPadding: PaddingValues, onOpenSettings: () -> Unit, onOpen
                 fullWidth {
                     EmptyState(
                         Icons.Rounded.FavoriteBorder,
-                        "Your favorites live here",
-                        "Tap the heart on any station to save it. Favorites are also what you'll see first in Android Auto.",
+                        stringResource(R.string.favorites_empty_title),
+                        stringResource(R.string.favorites_empty_body),
                     )
                 }
                 nearYou(player.station?.uuid, player.isPlaying, favIds, onOpenList)
@@ -148,7 +150,7 @@ private fun LazyGridScope.nearYou(
 ) {
     val graph = AirwaveApp.graph
     fullWidth {
-        SectionHeader("Popular in ${graph.countryName}", "See all") {
+        SectionHeader(stringResource(R.string.popular_in, graph.countryName), stringResource(R.string.see_all)) {
             onOpenList("country", graph.countryCode, graph.countryName)
         }
     }
@@ -171,8 +173,8 @@ private fun LazyGridScope.nearYou(
     }
 }
 
-private fun greeting(): String = when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
-    in 5..11 -> "Good morning"
-    in 12..17 -> "Good afternoon"
-    else -> "Good evening"
+private fun greeting(): Int = when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
+    in 5..11 -> R.string.greeting_morning
+    in 12..17 -> R.string.greeting_afternoon
+    else -> R.string.greeting_evening
 }

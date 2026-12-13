@@ -26,15 +26,7 @@ data class PlayerUiState(
     val streamTitle: String? = null,
     val sleepAt: Long = 0L,
     val hasQueue: Boolean = false,
-) {
-    val statusText: String
-        get() = when {
-            isReconnecting -> "Reconnecting…"
-            wantsToPlay && isBuffering -> "Connecting…"
-            isPlaying -> "Live"
-            else -> "Paused"
-        }
-}
+)
 
 /** App-side handle to the [PlaybackService] through a Media3 [MediaController]. */
 class PlayerConnection(private val context: Context) {

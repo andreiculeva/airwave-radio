@@ -25,15 +25,11 @@ data class Station(
     val tagList: List<String>
         get() = tags.split(',').map { it.trim() }.filter { it.isNotEmpty() }
 
-    /** "🇮🇹 Italy · pop, hits · 128 kbps" */
+    /** "Italy · pop, hits · 128 kbps" */
     val subtitle: String
         get() {
             val parts = mutableListOf<String>()
-            val flag = flagEmoji(countryCode)
-            when {
-                country.isNotBlank() -> parts += (if (flag.isNotEmpty()) "$flag " else "") + country
-                flag.isNotEmpty() -> parts += flag
-            }
+            if (country.isNotBlank()) parts += country
             tagList.take(2).takeIf { it.isNotEmpty() }?.let { parts += it.joinToString(", ") }
             quality.takeIf { it.isNotEmpty() }?.let { parts += it }
             return parts.joinToString(" · ")
@@ -47,13 +43,6 @@ data class Station(
         }
 }
 
-fun flagEmoji(countryCode: String): String {
-    val code = countryCode.trim().uppercase()
-    if (code.length != 2 || !code.all { it in 'A'..'Z' }) return ""
-    val sb = StringBuilder()
-    code.forEach { sb.appendCodePoint(0x1F1E6 + (it - 'A')) }
-    return sb.toString()
-}
 
 /** Raw station record of the radio-browser.info API. */
 @Serializable

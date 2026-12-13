@@ -357,21 +357,25 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private fun rootChildren(): List<MediaItem> = listOf(
-        MediaItems.folder(this, MediaIds.FAVORITES, "Favorites", iconRes = R.drawable.ic_folder_favorites, childrenAsGrid = true),
-        MediaItems.folder(this, MediaIds.RECENTS, "Recent", iconRes = R.drawable.ic_folder_recents),
-        MediaItems.folder(this, MediaIds.LOCAL, "Popular in ${graph.countryName}", iconRes = R.drawable.ic_folder_local),
-        MediaItems.folder(this, MediaIds.TOP, "Trending worldwide", iconRes = R.drawable.ic_folder_trending),
-        MediaItems.folder(this, MediaIds.GENRES, "Genres", iconRes = R.drawable.ic_folder_genres, mediaType = MediaMetadata.MEDIA_TYPE_FOLDER_GENRES),
-        MediaItems.folder(this, MediaIds.COUNTRIES, "Countries", iconRes = R.drawable.ic_folder_countries, mediaType = MediaMetadata.MEDIA_TYPE_FOLDER_MIXED),
+        MediaItems.folder(this, MediaIds.FAVORITES, getString(R.string.favorites), iconRes = R.drawable.ic_folder_favorites, childrenAsGrid = true),
+        MediaItems.folder(this, MediaIds.RECENTS, getString(R.string.recent), iconRes = R.drawable.ic_folder_recents),
+        MediaItems.folder(this, MediaIds.LOCAL, getString(R.string.popular_in, graph.countryName), iconRes = R.drawable.ic_folder_local),
+        MediaItems.folder(this, MediaIds.TOP, getString(R.string.trending_worldwide), iconRes = R.drawable.ic_folder_trending),
+        MediaItems.folder(this, MediaIds.GENRES, getString(R.string.genres), iconRes = R.drawable.ic_folder_genres, mediaType = MediaMetadata.MEDIA_TYPE_FOLDER_GENRES),
+        MediaItems.folder(this, MediaIds.COUNTRIES, getString(R.string.countries), iconRes = R.drawable.ic_folder_countries, mediaType = MediaMetadata.MEDIA_TYPE_FOLDER_MIXED),
     )
 
     private suspend fun childrenOf(parentId: String): List<MediaItem> = when (parentId) {
         MediaIds.ROOT -> rootChildren()
         MediaIds.GENRES -> CAR_GENRES.map { (tag, label) ->
-            MediaItems.folder(this, MediaIds.GENRE_PREFIX + tag, label)
+            MediaItems.folder(this, MediaIds.GENRE_PREFIX + tag, getString(label))
         }
         MediaIds.COUNTRIES -> runCatching { graph.api.countries() }.getOrDefault(emptyList()).take(80).map { c ->
-            MediaItems.folder(this, MediaIds.COUNTRY_PREFIX + c.code, "${com.andreiculeva.airwave.data.flagEmoji(c.code)} ${c.name}", "${c.stationCount} stations")
+            MediaItems.folder(
+                this, MediaIds.COUNTRY_PREFIX + c.code,
+                java.util.Locale("", c.code).getDisplayCountry().ifBlank { c.name },
+                resources.getQuantityString(R.plurals.station_count, c.stationCount, c.stationCount),
+            )
         }
         else -> loadFolder(parentId).map { MediaItems.browseStation(this, it, parentId) }
     }
@@ -556,7 +560,7 @@ class PlaybackService : MediaLibraryService() {
         val fav = uuid != null && graph.library.isFavorite(uuid)
         @Suppress("DEPRECATION")
         val button = CommandButton.Builder()
-            .setDisplayName(getString(if (fav) R.string.unfavorite else R.string.favorite))
+            .setDisplayName(getString(if (fav) R.string.remove_favorite else R.string.add_favorite))
             .setIconResId(if (fav) R.drawable.ic_heart else R.drawable.ic_heart_outline)
             .setSessionCommand(CMD_TOGGLE_FAVORITE)
             .build()
@@ -610,11 +614,15 @@ class PlaybackService : MediaLibraryService() {
 
         /** Genres shown in the car (tag on radio-browser → label). */
         val CAR_GENRES = listOf(
-            "pop" to "Pop", "rock" to "Rock", "news" to "News", "dance" to "Dance", "hits" to "Hits",
-            "jazz" to "Jazz", "classical" to "Classical", "electronic" to "Electronic", "hip hop" to "Hip-Hop",
-            "80s" to "80s", "90s" to "90s", "oldies" to "Oldies", "chillout" to "Chillout", "lounge" to "Lounge",
-            "talk" to "Talk", "sports" to "Sports", "country" to "Country", "latin" to "Latin", "reggae" to "Reggae",
-            "metal" to "Metal", "soul" to "Soul", "blues" to "Blues", "ambient" to "Ambient", "italian" to "Italian",
+            "pop" to R.string.genre_pop, "rock" to R.string.genre_rock, "news" to R.string.genre_news,
+            "dance" to R.string.genre_dance, "hits" to R.string.genre_hits, "jazz" to R.string.genre_jazz,
+            "classical" to R.string.genre_classical, "electronic" to R.string.genre_electronic,
+            "hip hop" to R.string.genre_hiphop, "80s" to R.string.genre_80s, "90s" to R.string.genre_90s,
+            "oldies" to R.string.genre_oldies, "chillout" to R.string.genre_chillout, "lounge" to R.string.genre_lounge,
+            "talk" to R.string.genre_talk, "sports" to R.string.genre_sports, "country" to R.string.genre_country,
+            "latin" to R.string.genre_latin, "reggae" to R.string.genre_reggae, "metal" to R.string.genre_metal,
+            "soul" to R.string.genre_soul, "blues" to R.string.genre_blues, "ambient" to R.string.genre_ambient,
+            "indie" to R.string.genre_indie,
         )
     }
 }

@@ -1,5 +1,8 @@
 package com.andreiculeva.airwave.ui.components
 
+import androidx.compose.material.icons.rounded.Radio
+import com.andreiculeva.airwave.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -95,13 +98,17 @@ fun StationArtwork(station: Station, size: Dp?, modifier: Modifier = Modifier, c
         contentAlignment = Alignment.Center,
     ) {
         if (!loaded) {
-            val initial = station.name.trim().firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "♪"
-            Text(
-                initial,
-                color = Color.White,
-                fontWeight = FontWeight.Bold,
-                fontSize = if (size != null) (size.value * 0.42f).sp else 36.sp,
-            )
+            val initial = station.name.trim().firstOrNull { it.isLetterOrDigit() }?.uppercase()
+            if (initial != null) {
+                Text(
+                    initial,
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = if (size != null) (size.value * 0.42f).sp else 36.sp,
+                )
+            } else {
+                Icon(Icons.Rounded.Radio, null, tint = Color.White, modifier = Modifier.fillMaxSize(0.45f))
+            }
         }
         if (index < candidates.size) {
             AsyncImage(
@@ -172,7 +179,7 @@ fun FavoriteButton(isFavorite: Boolean, onToggle: () -> Unit, tint: Color? = nul
     IconButton(onClick = onToggle) {
         Icon(
             if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-            contentDescription = if (isFavorite) "Remove from favorites" else "Add to favorites",
+            contentDescription = stringResource(if (isFavorite) R.string.remove_favorite else R.string.add_favorite),
             tint = tint ?: if (isFavorite) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
@@ -274,7 +281,7 @@ fun MiniPlayer(state: PlayerUiState, onOpen: () -> Unit, onToggle: () -> Unit) {
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 Text(station.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
-                    state.streamTitle ?: state.statusText,
+                    state.streamTitle ?: statusLabel(state),
                     style = MaterialTheme.typography.bodySmall,
                     color = if (state.isReconnecting) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -287,7 +294,7 @@ fun MiniPlayer(state: PlayerUiState, onOpen: () -> Unit, onToggle: () -> Unit) {
                 IconButton(onClick = onToggle) {
                     Icon(
                         if (state.wantsToPlay) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = if (state.wantsToPlay) "Pause" else "Play",
+                        contentDescription = stringResource(if (state.wantsToPlay) R.string.pause else R.string.play),
                         modifier = Modifier.size(32.dp),
                     )
                 }
@@ -295,6 +302,16 @@ fun MiniPlayer(state: PlayerUiState, onOpen: () -> Unit, onToggle: () -> Unit) {
         }
     }
 }
+
+@Composable
+fun statusLabel(state: PlayerUiState): String = stringResource(
+    when {
+        state.isReconnecting -> R.string.status_reconnecting
+        state.wantsToPlay && state.isBuffering -> R.string.status_connecting
+        state.isPlaying -> R.string.status_live
+        else -> R.string.status_paused
+    }
+)
 
 @Composable
 fun LoadingBox(modifier: Modifier = Modifier) {
@@ -311,7 +328,7 @@ fun ErrorBox(message: String, onRetry: () -> Unit, modifier: Modifier = Modifier
         Spacer(Modifier.height(8.dp))
         Text(message, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(12.dp))
-        Button(onClick = onRetry) { Text("Try again") }
+        Button(onClick = onRetry) { Text(stringResource(R.string.try_again)) }
     }
 }
 

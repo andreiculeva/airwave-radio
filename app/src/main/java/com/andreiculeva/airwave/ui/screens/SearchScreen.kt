@@ -1,5 +1,9 @@
 package com.andreiculeva.airwave.ui.screens
 
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.res.pluralStringResource
+import com.andreiculeva.airwave.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -93,10 +97,10 @@ fun SearchScreen(contentPadding: PaddingValues, onOpenList: (kind: String, value
         TextField(
             value = query,
             onValueChange = { query = it },
-            placeholder = { Text("Stations, genres, cities…") },
+            placeholder = { Text(stringResource(R.string.search_hint)) },
             leadingIcon = { Icon(Icons.Rounded.Search, null) },
             trailingIcon = {
-                if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Rounded.Clear, "Clear") }
+                if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Rounded.Clear, stringResource(R.string.clear)) }
             },
             singleLine = true,
             shape = RoundedCornerShape(28.dp),
@@ -120,7 +124,7 @@ fun SearchScreen(contentPadding: PaddingValues, onOpenList: (kind: String, value
             when {
                 query.trim().length < 2 -> {
                     if (recentSearches.isNotEmpty()) {
-                        item { SectionHeader("Recent searches", "Clear") { recentSearches = emptyList(); graph.settings.recentSearches = emptyList() } }
+                        item { SectionHeader(stringResource(R.string.recent_searches), stringResource(R.string.clear)) { recentSearches = emptyList(); graph.settings.recentSearches = emptyList() } }
                         item {
                             FlowRow(
                                 Modifier.padding(horizontal = 16.dp),
@@ -132,27 +136,32 @@ fun SearchScreen(contentPadding: PaddingValues, onOpenList: (kind: String, value
                             }
                         }
                     }
-                    item { SectionHeader("Browse genres") }
+                    item { SectionHeader(stringResource(R.string.browse_genres)) }
                     item {
                         FlowRow(
                             Modifier.padding(horizontal = 16.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            FEATURED_GENRES.forEach { (tag, label, emoji) ->
-                                SuggestionChip(onClick = { onOpenList("tag", tag, label) }, label = { Text("$emoji  $label") })
+                            FEATURED_GENRES.forEach { genre ->
+                                val label = stringResource(genre.label)
+                                SuggestionChip(
+                                    onClick = { onOpenList("tag", genre.tag, label) },
+                                    label = { Text(label) },
+                                    icon = { Icon(genre.icon, null, Modifier.size(18.dp)) },
+                                )
                             }
                         }
                     }
                 }
-                failed -> item { ErrorBox("Search failed. Check your connection.", { attempt++ }) }
+                failed -> item { ErrorBox(stringResource(R.string.search_failed), { attempt++ }) }
                 loading && r == null -> item { LoadingBox() }
                 r != null && r.isEmpty() -> item {
-                    EmptyState(Icons.Rounded.SearchOff, "No stations found", "Try a different spelling, a city or a genre.")
+                    EmptyState(Icons.Rounded.SearchOff, stringResource(R.string.no_results_title), stringResource(R.string.no_results_body))
                 }
                 r != null -> {
                     item {
                         Text(
-                            "${r.size} stations",
+                            pluralStringResource(R.plurals.station_count, r.size, r.size),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),

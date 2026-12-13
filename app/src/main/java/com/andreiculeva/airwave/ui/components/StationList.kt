@@ -1,5 +1,7 @@
 package com.andreiculeva.airwave.ui.components
 
+import com.andreiculeva.airwave.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
@@ -27,6 +29,7 @@ class Loader<T>(val state: Load<T>, val retry: () -> Unit)
 fun <T> rememberLoader(key: Any?, block: suspend () -> T): Loader<T> {
     var attempt by remember { mutableIntStateOf(0) }
     var state by remember(key) { mutableStateOf<Load<T>>(Load.Loading) }
+    val errorText = stringResource(R.string.directory_error)
     LaunchedEffect(key, attempt) {
         state = Load.Loading
         state = try {
@@ -34,7 +37,7 @@ fun <T> rememberLoader(key: Any?, block: suspend () -> T): Loader<T> {
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            Load.Failed("Couldn't reach the radio directory. Check your connection.")
+            Load.Failed(errorText)
         }
     }
     return Loader(state) { attempt++ }

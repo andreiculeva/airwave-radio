@@ -1,8 +1,8 @@
-# Airwave 📻
+# Airwave
 
 A simple, fast internet radio app for Android, with full **Android Auto** support.
 
-**[⬇️ Download the latest APK](https://github.com/andreiculeva/airwave-radio/releases/download/latest/Airwave.apk)** (built automatically from `main`).
+**[Download the latest APK](https://github.com/andreiculeva/airwave-radio/releases/download/latest/Airwave.apk)** (built automatically from `main`).
 
 ## Features
 
@@ -14,12 +14,14 @@ A simple, fast internet radio app for Android, with full **Android Auto** suppor
   - Browse Favorites, Recent, Popular near you, Trending, Genres and Countries right on the car screen.
   - Voice search: *"Play Radio Deejay on Airwave"*, *"Play jazz on Airwave"*.
   - **Auto-resume**: when the car connects, the station you were listening to starts playing again (switch it off in Settings).
-  - Song titles and station logos on the car display, a ♥ button to save favorites while driving, and next/previous to flip through the list you picked from.
+  - Song titles and station logos on the car display, a heart button to save favorites while driving, and next/previous to flip through the list you picked from.
 - **Keeps playing**
   - Reconnects automatically with back-off when the stream drops, and immediately when the network returns (tunnels, cell handovers).
   - A large buffer smooths over short dead zones.
   - Jumps back to live audio after a long pause.
   - Keeps playing in the background, and restarts from Bluetooth/headset buttons even after the app was closed.
+- Change any station's logo: pick a photo, use the station website's icon or paste an image link. Logos load in many formats (PNG, JPEG, WebP, SVG, ICO) and fall back to the website icon.
+- Available in English, Italian, Romanian, Spanish, French, German, Portuguese, Russian, Ukrainian, Polish, Dutch and Turkish. It follows your phone's language by default, and you can pick another in Settings.
 - Add any stream URL (MP3/AAC/HLS/PLS/M3U), import and export favorites as M3U (you can import your Transistor export), and choose light, dark or Material You colors.
 
 ## Android Auto with a sideloaded APK

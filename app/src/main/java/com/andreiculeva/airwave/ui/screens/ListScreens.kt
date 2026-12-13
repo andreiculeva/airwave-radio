@@ -1,5 +1,8 @@
 package com.andreiculeva.airwave.ui.screens
 
+import androidx.compose.ui.res.pluralStringResource
+import com.andreiculeva.airwave.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -46,7 +49,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.andreiculeva.airwave.AirwaveApp
 import com.andreiculeva.airwave.data.Station
-import com.andreiculeva.airwave.data.flagEmoji
 import com.andreiculeva.airwave.ui.components.ErrorBox
 import com.andreiculeva.airwave.ui.components.Load
 import com.andreiculeva.airwave.ui.components.LoadingBox
@@ -70,6 +72,7 @@ fun StationListScreen(kind: String, value: String, title: String, contentPadding
     var attempt by remember { mutableStateOf(0) }
     val listState = rememberLazyListState()
     val pageSize = 60
+    val loadFailedText = stringResource(R.string.load_failed)
 
     LaunchedEffect(kind, value, page, attempt) {
         if (endReached) return@LaunchedEffect
@@ -91,7 +94,7 @@ fun StationListScreen(kind: String, value: String, title: String, contentPadding
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            error = "Couldn't load stations. Check your connection."
+            error = loadFailedText
         }
         loading = false
     }
@@ -110,7 +113,7 @@ fun StationListScreen(kind: String, value: String, title: String, contentPadding
         topBar = {
             TopAppBar(
                 title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") } },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) } },
             )
         },
         contentWindowInsets = WindowInsets(0),
@@ -126,13 +129,13 @@ fun StationListScreen(kind: String, value: String, title: String, contentPadding
                         FilledTonalButton(onClick = { graph.player.play(stations.first(), stations.toList()) }) {
                             Icon(Icons.Rounded.PlayArrow, null)
                             Spacer(Modifier.width(6.dp))
-                            Text("Play")
+                            Text(stringResource(R.string.play))
                         }
                         Spacer(Modifier.width(10.dp))
                         OutlinedButton(onClick = { stations.toList().let { l -> graph.player.play(l.random(), l) } }) {
                             Icon(Icons.Rounded.Shuffle, null)
                             Spacer(Modifier.width(6.dp))
-                            Text("Surprise me")
+                            Text(stringResource(R.string.surprise_me))
                         }
                     }
                 }
@@ -142,14 +145,14 @@ fun StationListScreen(kind: String, value: String, title: String, contentPadding
                 error != null -> item { ErrorBox(error!!, { attempt++ }) }
                 loading -> item { LoadingBox() }
                 stations.isEmpty() && endReached -> item {
-                    Text("No stations found.", Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.no_results_title), Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
     }
 }
 
-data class DirectoryEntry(val value: String, val label: String, val count: Int, val leading: String)
+data class DirectoryEntry(val value: String, val label: String, val count: Int, val badge: String?)
 
 /** Countries, languages or all genres, with a quick filter field. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -161,21 +164,24 @@ fun DirectoryScreen(
     onOpenList: (kind: String, value: String, title: String) -> Unit,
 ) {
     val graph = AirwaveApp.graph
-    val title = when (type) { "countries" -> "Countries"; "languages" -> "Languages"; else -> "Genres" }
+    val title = stringResource(when (type) { "countries" -> R.string.countries; "languages" -> R.string.languages; else -> R.string.genres })
     var filter by rememberSaveable { mutableStateOf("") }
     val loader = rememberLoader(type) {
         when (type) {
-            "countries" -> graph.api.countries().map { DirectoryEntry(it.code, it.name, it.stationCount, flagEmoji(it.code)) }
+            "countries" -> graph.api.countries().map {
+                val local = java.util.Locale("", it.code).displayCountry.ifBlank { it.name }
+                DirectoryEntry(it.code, local, it.stationCount, it.code.uppercase())
+            }
                 .sortedWith(compareByDescending<DirectoryEntry> { it.value.equals(graph.countryCode, true) }.thenBy { it.label })
-            "languages" -> graph.api.languages().map { DirectoryEntry(it.name, it.name.replaceFirstChar { c -> c.uppercase() }, it.stationCount, "🗣️") }
-            else -> graph.api.tags().map { DirectoryEntry(it.name, it.name.replaceFirstChar { c -> c.uppercase() }, it.stationCount, "#") }
+            "languages" -> graph.api.languages().map { DirectoryEntry(it.name, it.name.replaceFirstChar { c -> c.uppercase() }, it.stationCount, null) }
+            else -> graph.api.tags().map { DirectoryEntry(it.name, it.name.replaceFirstChar { c -> c.uppercase() }, it.stationCount, null) }
         }
     }
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(title) },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") } },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) } },
             )
         },
         contentWindowInsets = WindowInsets(0),
@@ -184,7 +190,7 @@ fun DirectoryScreen(
             TextField(
                 value = filter,
                 onValueChange = { filter = it },
-                placeholder = { Text("Filter ${title.lowercase()}") },
+                placeholder = { Text(stringResource(R.string.filter)) },
                 leadingIcon = { Icon(Icons.Rounded.Search, null) },
                 singleLine = true,
                 shape = RoundedCornerShape(28.dp),
@@ -213,9 +219,24 @@ fun DirectoryScreen(
                                     .padding(horizontal = 20.dp, vertical = 14.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text(e.leading, style = MaterialTheme.typography.titleLarge, modifier = Modifier.width(44.dp))
+                                e.badge?.let { badge ->
+                                    androidx.compose.material3.Surface(
+                                        color = MaterialTheme.colorScheme.secondaryContainer,
+                                        shape = RoundedCornerShape(8.dp),
+                                        modifier = Modifier.width(40.dp),
+                                    ) {
+                                        Text(
+                                            badge,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                            modifier = Modifier.padding(vertical = 4.dp),
+                                        )
+                                    }
+                                    Spacer(Modifier.width(16.dp))
+                                }
                                 Text(e.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                                Text("${e.count}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(pluralStringResource(R.plurals.station_count, e.count, e.count), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }

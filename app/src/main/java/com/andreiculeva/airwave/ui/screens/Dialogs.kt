@@ -1,5 +1,8 @@
 package com.andreiculeva.airwave.ui.screens
 
+import androidx.compose.ui.res.pluralStringResource
+import com.andreiculeva.airwave.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -46,19 +49,19 @@ fun AddStationDialog(onDismiss: () -> Unit) {
     val valid = url.trim().let { it.startsWith("http://", true) || it.startsWith("https://", true) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Add a station") },
+        title = { Text(stringResource(R.string.add_station_title)) },
         text = {
             Column {
                 Text(
-                    "Paste any stream link (MP3, AAC, HLS, .pls or .m3u).",
+                    stringResource(R.string.add_station_body),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(12.dp))
-                OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
-                    url, { url = it }, label = { Text("Stream URL") }, singleLine = true,
+                    url, { url = it }, label = { Text(stringResource(R.string.stream_url)) }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -69,9 +72,9 @@ fun AddStationDialog(onDismiss: () -> Unit) {
                 val station = AirwaveApp.graph.library.addCustomStation(name, url)
                 AirwaveApp.graph.player.play(station)
                 onDismiss()
-            }) { Text("Add & play") }
+            }) { Text(stringResource(R.string.add_and_play)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }
 
@@ -89,10 +92,10 @@ fun FavoriteOptionsDialog(station: Station, onDismiss: () -> Unit) {
     if (renaming) {
         AlertDialog(
             onDismissRequest = onDismiss,
-            title = { Text("Rename") },
+            title = { Text(stringResource(R.string.rename)) },
             text = { OutlinedTextField(newName, { newName = it }, singleLine = true, modifier = Modifier.fillMaxWidth()) },
-            confirmButton = { TextButton(onClick = { lib.renameFavorite(station.uuid, newName); onDismiss() }) { Text("Save") } },
-            dismissButton = { TextButton(onClick = { renaming = false }) { Text("Back") } },
+            confirmButton = { TextButton(onClick = { lib.renameFavorite(station.uuid, newName); onDismiss() }) { Text(stringResource(R.string.save)) } },
+            dismissButton = { TextButton(onClick = { renaming = false }) { Text(stringResource(R.string.back)) } },
         )
         return
     }
@@ -101,17 +104,17 @@ fun FavoriteOptionsDialog(station: Station, onDismiss: () -> Unit) {
         title = { Text(station.name) },
         text = {
             Column {
-                OptionRow(Icons.Rounded.ArrowUpward, "Move up") { lib.moveFavorite(station.uuid, -1); onDismiss() }
-                OptionRow(Icons.Rounded.ArrowDownward, "Move down") { lib.moveFavorite(station.uuid, 1); onDismiss() }
-                OptionRow(Icons.Rounded.Edit, "Rename") { renaming = true }
-                OptionRow(Icons.Rounded.Image, "Change logo") { changingLogo = true }
+                OptionRow(Icons.Rounded.ArrowUpward, stringResource(R.string.move_up)) { lib.moveFavorite(station.uuid, -1); onDismiss() }
+                OptionRow(Icons.Rounded.ArrowDownward, stringResource(R.string.move_down)) { lib.moveFavorite(station.uuid, 1); onDismiss() }
+                OptionRow(Icons.Rounded.Edit, stringResource(R.string.rename)) { renaming = true }
+                OptionRow(Icons.Rounded.Image, stringResource(R.string.change_logo)) { changingLogo = true }
                 if (station.homepage.startsWith("http")) {
-                    OptionRow(Icons.Rounded.Public, "Open website") { runCatching { uriHandler.openUri(station.homepage) }; onDismiss() }
+                    OptionRow(Icons.Rounded.Public, stringResource(R.string.open_website)) { runCatching { uriHandler.openUri(station.homepage) }; onDismiss() }
                 }
-                OptionRow(Icons.Rounded.Delete, "Remove from favorites") { lib.removeFavorite(station.uuid); onDismiss() }
+                OptionRow(Icons.Rounded.Delete, stringResource(R.string.remove_favorite)) { lib.removeFavorite(station.uuid); onDismiss() }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
     )
 }
 
@@ -131,19 +134,19 @@ fun OptionRow(icon: ImageVector, label: String, onClick: () -> Unit) {
 fun SleepTimerDialog(active: Boolean, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Sleep timer") },
+        title = { Text(stringResource(R.string.sleep_timer)) },
         text = {
             Column {
                 listOf(15, 30, 45, 60, 90, 120).forEach { m ->
                     Text(
-                        if (m < 60) "$m minutes" else if (m == 60) "1 hour" else "${m / 60.0} hours".replace(".0", ""),
+                        pluralStringResource(R.plurals.minutes, m, m),
                         style = MaterialTheme.typography.bodyLarge,
                         modifier = Modifier.fillMaxWidth().clickable { onPick(m); onDismiss() }.padding(vertical = 14.dp),
                     )
                 }
                 if (active) {
                     Text(
-                        "Turn off",
+                        stringResource(R.string.turn_off),
                         color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodyLarge,
                         modifier = Modifier.fillMaxWidth().clickable { onPick(0); onDismiss() }.padding(vertical = 14.dp),
@@ -151,7 +154,7 @@ fun SleepTimerDialog(active: Boolean, onPick: (Int) -> Unit, onDismiss: () -> Un
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }
 
@@ -175,13 +178,13 @@ fun LogoDialog(station: Station, onDismiss: () -> Unit) {
             val saved = com.andreiculeva.airwave.data.Logos.saveFromGallery(context, station.uuid, uri)
             working = false
             if (saved != null) { lib.setLogo(station.uuid, saved); onDismiss() }
-            else android.widget.Toast.makeText(context, "Couldn't read that picture", android.widget.Toast.LENGTH_SHORT).show()
+            else android.widget.Toast.makeText(context, context.getString(R.string.picture_error), android.widget.Toast.LENGTH_SHORT).show()
         }
     }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Station logo") },
+        title = { Text(stringResource(R.string.station_logo)) },
         text = {
             Column {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center) {
@@ -190,12 +193,12 @@ fun LogoDialog(station: Station, onDismiss: () -> Unit) {
                 Spacer(Modifier.height(12.dp))
                 if (pasting) {
                     OutlinedTextField(
-                        link, { link = it }, label = { Text("Image link (https://…)") }, singleLine = true,
+                        link, { link = it }, label = { Text(stringResource(R.string.image_link)) }, singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                         modifier = Modifier.fillMaxWidth(),
                     )
                 } else {
-                    OptionRow(Icons.Rounded.Image, if (working) "Saving…" else "Choose from your photos") {
+                    OptionRow(Icons.Rounded.Image, stringResource(if (working) R.string.saving else R.string.choose_photo)) {
                         picker.launch(
                             androidx.activity.result.PickVisualMediaRequest(
                                 androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly
@@ -203,11 +206,11 @@ fun LogoDialog(station: Station, onDismiss: () -> Unit) {
                         )
                     }
                     if (websiteIcon != null) {
-                        OptionRow(Icons.Rounded.Public, "Use the website's icon") { lib.setLogo(station.uuid, websiteIcon); onDismiss() }
+                        OptionRow(Icons.Rounded.Public, stringResource(R.string.use_website_icon)) { lib.setLogo(station.uuid, websiteIcon); onDismiss() }
                     }
-                    OptionRow(Icons.Rounded.Link, "Paste an image link") { pasting = true }
+                    OptionRow(Icons.Rounded.Link, stringResource(R.string.paste_image_link)) { pasting = true }
                     if (lib.hasCustomLogo(station.uuid)) {
-                        OptionRow(Icons.Rounded.Restore, "Reset to original") { lib.setLogo(station.uuid, null); onDismiss() }
+                        OptionRow(Icons.Rounded.Restore, stringResource(R.string.reset_original)) { lib.setLogo(station.uuid, null); onDismiss() }
                     }
                 }
             }
@@ -217,9 +220,9 @@ fun LogoDialog(station: Station, onDismiss: () -> Unit) {
                 TextButton(
                     enabled = link.trim().startsWith("http", ignoreCase = true),
                     onClick = { lib.setLogo(station.uuid, link.trim()); onDismiss() },
-                ) { Text("Use this logo") }
-            } else TextButton(onClick = onDismiss) { Text("Close") }
+                ) { Text(stringResource(R.string.use_this_logo)) }
+            } else TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) }
         },
-        dismissButton = { if (pasting) TextButton(onClick = { pasting = false }) { Text("Back") } },
+        dismissButton = { if (pasting) TextButton(onClick = { pasting = false }) { Text(stringResource(R.string.back)) } },
     )
 }

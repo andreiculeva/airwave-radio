@@ -1,5 +1,16 @@
 package com.andreiculeva.airwave.ui.screens
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.rounded.Translate
+import androidx.core.os.LocaleListCompat
+import androidx.appcompat.app.AppCompatDelegate
+import com.andreiculeva.airwave.R
+import androidx.compose.ui.res.stringResource
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -62,6 +73,8 @@ fun SettingsScreen(contentPadding: PaddingValues, onBack: () -> Unit) {
     val dynamic by settings.dynamicColor.collectAsState()
     val autoCar by settings.autoPlayInCar.collectAsState()
     val resumeLaunch by settings.resumeOnLaunch.collectAsState()
+    var showLanguages by remember { mutableStateOf(false) }
+    val currentTag = remember(showLanguages) { AppCompatDelegate.getApplicationLocales().toLanguageTags().substringBefore(',') }
 
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
@@ -69,7 +82,8 @@ fun SettingsScreen(contentPadding: PaddingValues, onBack: () -> Unit) {
                 val text = context.contentResolver.openInputStream(uri)!!.bufferedReader().use { it.readText() }
                 graph.library.importStations(parsePlaylist(text))
             }.getOrDefault(-1)
-            val msg = if (count >= 0) "Imported $count stations" else "Couldn't read that file"
+            val msg = if (count >= 0) context.resources.getQuantityString(R.plurals.imported, count, count)
+            else context.getString(R.string.import_error)
             Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
         }
     }
@@ -77,8 +91,8 @@ fun SettingsScreen(contentPadding: PaddingValues, onBack: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Settings") },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") } },
+                title = { Text(stringResource(R.string.settings)) },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) } },
             )
         },
         contentWindowInsets = WindowInsets(0),
@@ -90,45 +104,90 @@ fun SettingsScreen(contentPadding: PaddingValues, onBack: () -> Unit) {
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = contentPadding.calculateBottomPadding() + 16.dp),
         ) {
-            Group("Appearance")
+            Group(stringResource(R.string.appearance))
             Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(ThemeMode.SYSTEM to "System", ThemeMode.LIGHT to "Light", ThemeMode.DARK to "Dark").forEach { (mode, label) ->
-                    FilterChip(selected = theme == mode, onClick = { settings.setTheme(mode) }, label = { Text(label) })
+                listOf(
+                    ThemeMode.SYSTEM to R.string.theme_system,
+                    ThemeMode.LIGHT to R.string.theme_light,
+                    ThemeMode.DARK to R.string.theme_dark,
+                ).forEach { (mode, label) ->
+                    FilterChip(selected = theme == mode, onClick = { settings.setTheme(mode) }, label = { Text(stringResource(label)) })
                 }
             }
-            ToggleRow(Icons.Rounded.Palette, "Colors from wallpaper", "Use Material You colors (Android 12+)", dynamic) { settings.setDynamicColor(it) }
+            ToggleRow(Icons.Rounded.Palette, stringResource(R.string.dynamic_color), stringResource(R.string.dynamic_color_sub), dynamic) { settings.setDynamicColor(it) }
+            ActionRow(
+                Icons.Rounded.Translate,
+                stringResource(R.string.language),
+                APP_LANGUAGES.firstOrNull { it.first == currentTag }?.second ?: stringResource(R.string.language_system),
+            ) { showLanguages = true }
 
-            Group("Playback")
+            Group(stringResource(R.string.playback))
             ToggleRow(
                 Icons.Rounded.DirectionsCar,
-                "Auto-play in Android Auto",
-                "When the car connects, continue the station you were listening to",
+                stringResource(R.string.autoplay_car),
+                stringResource(R.string.autoplay_car_sub),
                 autoCar,
             ) { settings.setAutoPlayInCar(it) }
             ToggleRow(
                 Icons.Rounded.PlayCircle,
-                "Play when the app opens",
-                "Start your last station automatically",
+                stringResource(R.string.play_on_open),
+                stringResource(R.string.play_on_open_sub),
                 resumeLaunch,
             ) { settings.setResumeOnLaunch(it) }
 
-            Group("Your stations")
-            ActionRow(Icons.Rounded.FileUpload, "Export favorites", "Save as an M3U playlist") { exportFavorites(context) }
-            ActionRow(Icons.Rounded.FileDownload, "Import stations", "From an M3U or PLS playlist (e.g. exported from Transistor)") {
+            Group(stringResource(R.string.your_stations))
+            ActionRow(Icons.Rounded.FileUpload, stringResource(R.string.export), stringResource(R.string.export_sub)) { exportFavorites(context) }
+            ActionRow(Icons.Rounded.FileDownload, stringResource(R.string.import_stations), stringResource(R.string.import_sub)) {
                 importLauncher.launch(arrayOf("*/*"))
             }
 
-            Group("About")
-            ActionRow(Icons.Rounded.Info, "Airwave ${BuildConfig.VERSION_NAME}", "Based on Transistor by y20k (MIT license). Station directory by radio-browser.info.") {}
+            Group(stringResource(R.string.about))
+            ActionRow(Icons.Rounded.Info, "Airwave ${BuildConfig.VERSION_NAME}", stringResource(R.string.about_sub)) {}
             Text(
-                "Android Auto tip: apps installed outside the Play Store are hidden in the car until you enable " +
-                    "Android Auto → Settings → tap \"Version\" 10× → ⋮ → Developer settings → \"Unknown sources\".",
+                stringResource(R.string.aa_tip),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
             )
         }
     }
+    if (showLanguages) LanguageDialog(currentTag) { showLanguages = false }
+}
+
+/** Languages the app is translated into, each written in its own language. */
+val APP_LANGUAGES = listOf(
+    "en" to "English", "it" to "Italiano", "ro" to "Română", "es" to "Español", "fr" to "Français",
+    "de" to "Deutsch", "pt" to "Português", "ru" to "Русский", "uk" to "Українська", "pl" to "Polski",
+    "nl" to "Nederlands", "tr" to "Türkçe",
+)
+
+@Composable
+private fun LanguageDialog(current: String, onDismiss: () -> Unit) {
+    fun pick(tag: String) {
+        onDismiss()
+        AppCompatDelegate.setApplicationLocales(
+            if (tag.isEmpty()) LocaleListCompat.getEmptyLocaleList() else LocaleListCompat.forLanguageTags(tag)
+        )
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.language)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                (listOf("" to stringResource(R.string.language_system)) + APP_LANGUAGES).forEach { (tag, label) ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable { pick(tag) }.padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = current == tag, onClick = { pick(tag) })
+                        Spacer(Modifier.width(8.dp))
+                        Text(label, style = MaterialTheme.typography.bodyLarge)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
 }
 
 @Composable
@@ -176,7 +235,7 @@ private fun ActionRow(icon: ImageVector, title: String, subtitle: String, onClic
 private fun exportFavorites(context: Context) {
     val favorites = AirwaveApp.graph.library.favorites.value
     if (favorites.isEmpty()) {
-        Toast.makeText(context, "No favorites yet", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, context.getString(R.string.no_favorites), Toast.LENGTH_SHORT).show()
         return
     }
     val text = buildString {
@@ -193,7 +252,7 @@ private fun exportFavorites(context: Context) {
         .setType("audio/x-mpegurl")
         .putExtra(Intent.EXTRA_STREAM, uri)
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    context.startActivity(Intent.createChooser(send, "Export favorites"))
+    context.startActivity(Intent.createChooser(send, context.getString(R.string.export)))
 }
 
 /** Reads M3U (#EXTINF) and PLS playlists into custom stations. */

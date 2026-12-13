@@ -1,5 +1,26 @@
+@file:Suppress("DEPRECATION")
+
 package com.andreiculeva.airwave.ui.screens
 
+import androidx.compose.material.icons.rounded.Celebration
+import androidx.compose.material.icons.rounded.Landscape
+import androidx.compose.material.icons.rounded.LocalBar
+import androidx.compose.material.icons.rounded.Radio
+import androidx.compose.material.icons.rounded.SportsSoccer
+import androidx.compose.material.icons.rounded.Forum
+import androidx.compose.material.icons.rounded.Spa
+import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Piano
+import androidx.compose.material.icons.rounded.Nightlife
+import androidx.compose.material.icons.rounded.Article
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.foundation.layout.size
+import com.andreiculeva.airwave.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -50,14 +71,26 @@ import com.andreiculeva.airwave.ui.components.colorFor
 import com.andreiculeva.airwave.ui.components.playerState
 import com.andreiculeva.airwave.ui.components.rememberLoader
 
-/** Featured genres: radio-browser tag → label + emoji. */
+/** Featured genres: radio-browser tag, label, icon. */
+data class Genre(val tag: String, val label: Int, val icon: ImageVector)
+
 val FEATURED_GENRES = listOf(
-    Triple("pop", "Pop", "🎤"), Triple("rock", "Rock", "🎸"), Triple("news", "News", "📰"),
-    Triple("dance", "Dance", "🪩"), Triple("jazz", "Jazz", "🎷"), Triple("classical", "Classical", "🎻"),
-    Triple("electronic", "Electronic", "🎛️"), Triple("hip hop", "Hip-Hop", "🎧"), Triple("80s", "80s", "📼"),
-    Triple("chillout", "Chill", "🌙"), Triple("talk", "Talk", "🎙️"), Triple("sports", "Sports", "⚽"),
-    Triple("oldies", "Oldies", "📻"), Triple("lounge", "Lounge", "🍸"), Triple("country", "Country", "🤠"),
-    Triple("latin", "Latin", "💃"),
+    Genre("pop", R.string.genre_pop, Icons.Rounded.Mic),
+    Genre("rock", R.string.genre_rock, Icons.Rounded.Bolt),
+    Genre("news", R.string.genre_news, Icons.Rounded.Article),
+    Genre("dance", R.string.genre_dance, Icons.Rounded.Nightlife),
+    Genre("jazz", R.string.genre_jazz, Icons.Rounded.Piano),
+    Genre("classical", R.string.genre_classical, Icons.Rounded.LibraryMusic),
+    Genre("electronic", R.string.genre_electronic, Icons.Rounded.GraphicEq),
+    Genre("hip hop", R.string.genre_hiphop, Icons.Rounded.Headphones),
+    Genre("80s", R.string.genre_80s, Icons.Rounded.Album),
+    Genre("chillout", R.string.genre_chillout, Icons.Rounded.Spa),
+    Genre("talk", R.string.genre_talk, Icons.Rounded.Forum),
+    Genre("sports", R.string.genre_sports, Icons.Rounded.SportsSoccer),
+    Genre("oldies", R.string.genre_oldies, Icons.Rounded.Radio),
+    Genre("lounge", R.string.genre_lounge, Icons.Rounded.LocalBar),
+    Genre("country", R.string.genre_country, Icons.Rounded.Landscape),
+    Genre("latin", R.string.genre_latin, Icons.Rounded.Celebration),
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -71,7 +104,7 @@ fun ExploreScreen(
     val player = playerState()
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text("Explore", style = MaterialTheme.typography.headlineSmall) }) },
+        topBar = { TopAppBar(title = { Text(stringResource(R.string.explore), style = MaterialTheme.typography.headlineSmall) }) },
         contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0),
     ) { inner ->
         LazyColumn(
@@ -79,36 +112,38 @@ fun ExploreScreen(
             contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + 16.dp),
         ) {
             item {
-                SectionHeader("Popular in ${graph.countryName}", "See all") {
+                SectionHeader(stringResource(R.string.popular_in, graph.countryName), stringResource(R.string.see_all)) {
                     onOpenList("country", graph.countryCode, graph.countryName)
                 }
                 StationCarousel(graph.countryCode, player) { graph.api.search(countryCode = graph.countryCode, limit = 25) }
             }
             item {
-                SectionHeader("Trending worldwide", "See all") { onOpenList("top", "", "Trending worldwide") }
+                val trending = stringResource(R.string.trending_worldwide)
+                SectionHeader(trending, stringResource(R.string.see_all)) { onOpenList("top", "", trending) }
                 StationCarousel("top", player) { graph.api.top(25) }
             }
             item {
-                SectionHeader("Genres", "All genres") { onOpenDirectory("genres") }
+                SectionHeader(stringResource(R.string.genres), stringResource(R.string.all_genres)) { onOpenDirectory("genres") }
             }
             items(FEATURED_GENRES.chunked(2)) { row ->
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    row.forEach { (tag, label, emoji) ->
-                        GenreCard(label, emoji, Modifier.weight(1f)) { onOpenList("tag", tag, label) }
+                    row.forEach { genre ->
+                        val label = stringResource(genre.label)
+                        GenreCard(label, genre.icon, Modifier.weight(1f)) { onOpenList("tag", genre.tag, label) }
                     }
                     if (row.size == 1) Spacer(Modifier.weight(1f))
                 }
             }
             item {
-                SectionHeader("Browse the directory")
-                BrowseRow(Icons.Rounded.Public, "Countries", "Stations from 200+ countries") { onOpenDirectory("countries") }
-                BrowseRow(Icons.Rounded.Language, "Languages", "Listen in any language") { onOpenDirectory("languages") }
-                BrowseRow(Icons.Rounded.Sell, "All genres & tags", "Thousands of styles, from ambient to zouk") { onOpenDirectory("genres") }
+                SectionHeader(stringResource(R.string.browse_directory))
+                BrowseRow(Icons.Rounded.Public, stringResource(R.string.countries), stringResource(R.string.countries_sub)) { onOpenDirectory("countries") }
+                BrowseRow(Icons.Rounded.Language, stringResource(R.string.languages), stringResource(R.string.languages_sub)) { onOpenDirectory("languages") }
+                BrowseRow(Icons.Rounded.Sell, stringResource(R.string.all_tags), stringResource(R.string.all_tags_sub)) { onOpenDirectory("genres") }
                 Text(
-                    "Station directory by radio-browser.info — a free, community-run database of 50,000+ stations.",
+                    stringResource(R.string.directory_credit),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(20.dp),
@@ -142,7 +177,7 @@ private fun StationCarousel(key: String, player: PlayerUiState, load: suspend ()
 }
 
 @Composable
-fun GenreCard(label: String, emoji: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun GenreCard(label: String, icon: ImageVector, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val base = colorFor(label)
     Surface(onClick = onClick, shape = RoundedCornerShape(18.dp), modifier = modifier.height(76.dp)) {
         Box(
@@ -153,7 +188,7 @@ fun GenreCard(label: String, emoji: String, modifier: Modifier = Modifier, onCli
                 .padding(14.dp),
         ) {
             Text(label, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.align(Alignment.TopStart))
-            Text(emoji, fontSize = 28.sp, modifier = Modifier.align(Alignment.BottomEnd))
+            Icon(icon, null, tint = Color.White.copy(alpha = 0.9f), modifier = Modifier.align(Alignment.BottomEnd).size(30.dp))
         }
     }
 }
