@@ -95,7 +95,7 @@
     <string name="export">Exportar favoritos</string>
     <string name="export_sub">Guardar como lista M3U</string>
     <string name="import_stations">Importar emisoras</string>
-    <string name="import_sub">Desde una lista M3U o PLS (por ejemplo, una exportación de Transistor)</string>
+    <string name="import_sub">Una copia de Transistor (.zip, con logos) o una lista M3U/PLS</string>
     <string name="about">Acerca de</string>
     <string name="about_sub">Basada en Transistor de y20k (licencia MIT). Directorio de radio-browser.info.</string>
     <string name="aa_tip">Android Auto: las apps instaladas fuera de Play Store no aparecen en el coche hasta que abres los ajustes de Android Auto, tocas 10 veces \"Versión\", abres Ajustes de desarrollador en el menú y activas \"Fuentes desconocidas\".</string>

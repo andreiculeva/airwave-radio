@@ -8,6 +8,8 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -78,6 +80,9 @@ class MainActivity : AppCompatActivity() {
         if (savedInstanceState == null) {
             if (!handleIntent(intent) && graph.settings.resumeOnLaunch.value) graph.player.resumeLastIfIdle()
         }
+
+        // fill in logos for stations added by link or imported from a playlist
+        lifecycleScope.launch { runCatching { com.andreiculeva.airwave.data.Importer.fillMissingLogos() } }
 
         setContent {
             val theme by graph.settings.theme.collectAsState()

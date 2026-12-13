@@ -95,7 +95,7 @@
     <string name="export">Exportă favoritele</string>
     <string name="export_sub">Salvează ca playlist M3U</string>
     <string name="import_stations">Importă posturi</string>
-    <string name="import_sub">Dintr-un playlist M3U sau PLS (de exemplu un export din Transistor)</string>
+    <string name="import_sub">Un backup Transistor (.zip, cu sigle) sau un playlist M3U/PLS</string>
     <string name="about">Despre</string>
     <string name="about_sub">Bazată pe Transistor de y20k (licență MIT). Catalog de posturi de la radio-browser.info.</string>
     <string name="aa_tip">Android Auto: aplicațiile instalate din afara Magazinului Play rămân ascunse în mașină până când deschizi setările Android Auto, atingi de 10 ori „Versiune”, deschizi Setări pentru dezvoltatori din meniu și activezi „Surse necunoscute”.</string>

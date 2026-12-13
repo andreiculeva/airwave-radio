@@ -141,6 +141,15 @@ class LibraryRepository(context: Context) {
         return fresh.size
     }
 
+    /** Replaces stations (matched by uuid) in favorites and recents with updated details. */
+    fun updateStations(updated: Map<String, Station>) {
+        if (updated.isEmpty()) return
+        _favorites.update { list -> list.map { updated[it.uuid] ?: it } }
+        _recents.update { list -> list.map { updated[it.uuid] ?: it } }
+        updated.values.forEach { remember(it) }
+        save()
+    }
+
     fun clearRecents() {
         _recents.value = emptyList()
         save()

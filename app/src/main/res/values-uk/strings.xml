@@ -95,7 +95,7 @@
     <string name="export">Експорт обраного</string>
     <string name="export_sub">Зберегти як плейлист M3U</string>
     <string name="import_stations">Імпорт станцій</string>
-    <string name="import_sub">З плейлиста M3U або PLS (наприклад, експорт із Transistor)</string>
+    <string name="import_sub">Резервна копія Transistor (.zip, з логотипами) або плейлист M3U/PLS</string>
     <string name="about">Про застосунок</string>
     <string name="about_sub">Засновано на Transistor від y20k (ліцензія MIT). Каталог станцій radio-browser.info.</string>
     <string name="aa_tip">Android Auto: застосунки не з Play Маркету приховані в авто, доки ви не відкриєте налаштування Android Auto, не натиснете 10 разів «Версія», не відкриєте в меню налаштування для розробників і не ввімкнете «Невідомі джерела».</string>

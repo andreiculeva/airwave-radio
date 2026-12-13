@@ -143,6 +143,10 @@ class RadioBrowserApi(
         return parseStations(get("stations/byuuid", mapOf("uuids" to uuids.joinToString(",")), useCache = false))
     }
 
+    /** Finds directory entries for a stream link (used to fill in logos for imported stations). */
+    suspend fun byUrl(url: String): List<Station> =
+        parseStations(get("stations/byurl", mapOf("url" to url), useCache = false))
+
     suspend fun countries(): List<Country> =
         json.decodeFromString<List<Country>>(
             get("countries", mapOf("order" to "stationcount", "reverse" to "true", "hidebroken" to "true"))

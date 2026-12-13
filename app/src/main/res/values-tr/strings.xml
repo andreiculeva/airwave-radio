@@ -95,7 +95,7 @@
     <string name="export">Favorileri dışa aktar</string>
     <string name="export_sub">M3U çalma listesi olarak kaydet</string>
     <string name="import_stations">İstasyonları içe aktar</string>
-    <string name="import_sub">M3U veya PLS çalma listesinden (örneğin Transistor dışa aktarımı)</string>
+    <string name="import_sub">Transistor yedeği (.zip, logolar dahil) veya M3U/PLS çalma listesi</string>
     <string name="about">Hakkında</string>
     <string name="about_sub">y20k\'nin Transistor uygulamasına dayanır (MIT lisansı). İstasyon dizini radio-browser.info.</string>
     <string name="aa_tip">Android Auto: Play Store dışından yüklenen uygulamalar, Android Auto ayarlarında \"Sürüm\"e 10 kez dokunup menüden Geliştirici ayarlarını açarak \"Bilinmeyen kaynaklar\"ı etkinleştirene kadar araçta gizli kalır.</string>

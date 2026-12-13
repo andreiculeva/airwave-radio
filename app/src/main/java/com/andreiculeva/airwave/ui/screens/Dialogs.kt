@@ -71,6 +71,7 @@ fun AddStationDialog(onDismiss: () -> Unit) {
             TextButton(enabled = valid, onClick = {
                 val station = AirwaveApp.graph.library.addCustomStation(name, url)
                 AirwaveApp.graph.player.play(station)
+                kotlinx.coroutines.MainScope().launch { runCatching { com.andreiculeva.airwave.data.Importer.fillMissingLogos() } }
                 onDismiss()
             }) { Text(stringResource(R.string.add_and_play)) }
         },

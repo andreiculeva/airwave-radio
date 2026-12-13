@@ -58,10 +58,9 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.andreiculeva.airwave.AirwaveApp
 import com.andreiculeva.airwave.BuildConfig
-import com.andreiculeva.airwave.data.Station
 import com.andreiculeva.airwave.data.ThemeMode
 import java.io.File
-import java.util.UUID
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -76,12 +75,10 @@ fun SettingsScreen(contentPadding: PaddingValues, onBack: () -> Unit) {
     var showLanguages by remember { mutableStateOf(false) }
     val currentTag = remember(showLanguages) { AppCompatDelegate.getApplicationLocales().toLanguageTags().substringBefore(',') }
 
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        if (uri != null) {
-            val count = runCatching {
-                val text = context.contentResolver.openInputStream(uri)!!.bufferedReader().use { it.readText() }
-                graph.library.importStations(parsePlaylist(text))
-            }.getOrDefault(-1)
+        if (uri != null) scope.launch {
+            val count = com.andreiculeva.airwave.data.Importer.importFile(context, uri)
             val msg = if (count >= 0) context.resources.getQuantityString(R.plurals.imported, count, count)
             else context.getString(R.string.import_error)
             Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
@@ -254,39 +251,3 @@ private fun exportFavorites(context: Context) {
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     context.startActivity(Intent.createChooser(send, context.getString(R.string.export)))
 }
-
-/** Reads M3U (#EXTINF) and PLS playlists into custom stations. */
-fun parsePlaylist(text: String): List<Station> {
-    val result = mutableListOf<Station>()
-    val lines = text.lines().map { it.trim() }
-    if (lines.any { it.startsWith("File", ignoreCase = true) && it.contains('=') }) {
-        val files = mutableMapOf<String, String>()
-        val titles = mutableMapOf<String, String>()
-        lines.forEach { l ->
-            val key = l.substringBefore('=')
-            val value = l.substringAfter('=', "").trim()
-            when {
-                key.startsWith("File", true) -> files[key.drop(4)] = value
-                key.startsWith("Title", true) -> titles[key.drop(5)] = value
-            }
-        }
-        files.forEach { (n, url) -> if (url.startsWith("http")) result += custom(titles[n] ?: url, url) }
-    } else {
-        var pendingName: String? = null
-        lines.forEach { l ->
-            when {
-                l.startsWith("#EXTINF", ignoreCase = true) -> pendingName = l.substringAfter(',', "").trim().ifEmpty { null }
-                l.startsWith("http", ignoreCase = true) -> { result += custom(pendingName ?: l, l); pendingName = null }
-            }
-        }
-    }
-    return result
-}
-
-private fun custom(name: String, url: String) = Station(
-    uuid = "custom-" + UUID.randomUUID().toString(),
-    name = name,
-    streamUrl = url,
-    hls = url.contains(".m3u8", ignoreCase = true),
-    custom = true,
-)

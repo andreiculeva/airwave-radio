@@ -95,7 +95,7 @@
     <string name="export">Favorieten exporteren</string>
     <string name="export_sub">Opslaan als M3U-afspeellijst</string>
     <string name="import_stations">Zenders importeren</string>
-    <string name="import_sub">Uit een M3U- of PLS-afspeellijst (bijv. een Transistor-export)</string>
+    <string name="import_sub">Een Transistor-back-up (.zip, met logo\'s) of een M3U/PLS-afspeellijst</string>
     <string name="about">Over</string>
     <string name="about_sub">Gebaseerd op Transistor van y20k (MIT-licentie). Zendercatalogus van radio-browser.info.</string>
     <string name="aa_tip">Android Auto: apps buiten de Play Store blijven verborgen in de auto totdat je in de Android Auto-instellingen 10 keer op \'Versie\' tikt, via het menu de ontwikkelaarsinstellingen opent en \'Onbekende bronnen\' aanzet.</string>

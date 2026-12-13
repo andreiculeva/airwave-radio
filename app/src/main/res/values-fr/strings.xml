@@ -95,7 +95,7 @@
     <string name="export">Exporter les favoris</string>
     <string name="export_sub">Enregistrer en playlist M3U</string>
     <string name="import_stations">Importer des stations</string>
-    <string name="import_sub">Depuis une playlist M3U ou PLS (par exemple un export Transistor)</string>
+    <string name="import_sub">Une sauvegarde Transistor (.zip, logos inclus) ou une playlist M3U/PLS</string>
     <string name="about">À propos</string>
     <string name="about_sub">Basée sur Transistor de y20k (licence MIT). Annuaire de radio-browser.info.</string>
     <string name="aa_tip">Android Auto : les applis installées hors du Play Store restent masquées dans la voiture tant que vous n\'avez pas ouvert les paramètres d\'Android Auto, touché 10 fois « Version », ouvert les paramètres développeur dans le menu et activé « Sources inconnues ».</string>
