@@ -27,6 +27,7 @@ object MediaIds {
     const val GENRES = "genres"
     const val COUNTRIES = "countries"
     const val EXPLORE = "explore"
+    const val SUGGESTED = "suggested"
     const val RETRY_PREFIX = "retry:"
     const val INFO_PREFIX = "info:"
     const val GENRE_PREFIX = "genre:"
@@ -87,12 +88,11 @@ object MediaItems {
         )
     }
 
+    /** Always a content:// PNG from [ArtworkProvider] (falls back to the default radio picture). */
     fun artworkUri(context: Context, station: Station): Uri {
         val logo = AirwaveApp.graph.library.logoFor(station)
             .takeIf { it.startsWith("http", ignoreCase = true) || it.startsWith("file:", ignoreCase = true) }
-        val websiteIcon = Logos.websiteIcon(station.homepage)
-        return if (logo == null && websiteIcon == null) resourceUri(context, R.drawable.ic_station_default)
-        else ArtworkProvider.uriFor(logo, websiteIcon)
+        return ArtworkProvider.uriFor(logo, Logos.websiteIcon(station.homepage))
     }
 
     fun resourceUri(context: Context, resId: Int): Uri = Uri.Builder()

@@ -387,6 +387,11 @@ class PlaybackService : MediaLibraryService() {
     private suspend fun directChildrenOf(parentId: String): List<MediaItem> = when (parentId) {
         MediaIds.ROOT -> rootChildren()
         MediaIds.EXPLORE -> exploreChildren()
+        MediaIds.SUGGESTED -> {
+            val favorites = graph.library.favorites.value
+            folderCache[MediaIds.FAVORITES] = favorites
+            stationItems(favorites, MediaIds.FAVORITES)
+        }
         MediaIds.FAVORITES -> {
             val favorites = graph.library.favorites.value
             folderCache[MediaIds.FAVORITES] = favorites
@@ -451,8 +456,13 @@ class PlaybackService : MediaLibraryService() {
             browser: MediaSession.ControllerInfo,
             params: LibraryParams?,
         ): ListenableFuture<LibraryResult<MediaItem>> {
-            val root = MediaItems.folder(this@PlaybackService, MediaIds.ROOT, "Airwave", mediaType = MediaMetadata.MEDIA_TYPE_FOLDER_MIXED)
-            val rootParams = LibraryParams.Builder().setExtras(MediaItems.rootExtras(this@PlaybackService)).build()
+            // Android Auto's "For you" page asks for suggestions: answer with favorites only
+            val rootId = if (params?.isSuggested == true) MediaIds.SUGGESTED else MediaIds.ROOT
+            val root = MediaItems.folder(this@PlaybackService, rootId, "Airwave", mediaType = MediaMetadata.MEDIA_TYPE_FOLDER_MIXED)
+            val rootParams = LibraryParams.Builder()
+                .setSuggested(params?.isSuggested == true)
+                .setExtras(MediaItems.rootExtras(this@PlaybackService))
+                .build()
             return Futures.immediateFuture(LibraryResult.ofItem(root, rootParams))
         }
 

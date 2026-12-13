@@ -25,21 +25,32 @@ class ArtworkProvider : ContentProvider() {
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
         val ctx = context ?: throw FileNotFoundException()
         val candidates = listOfNotNull(uri.getQueryParameter("u"), uri.getQueryParameter("h")).filter { it.isNotBlank() }
-        if (candidates.isEmpty()) throw FileNotFoundException("No image")
+        val dir = File(ctx.cacheDir, "artwork-v3").apply { mkdirs() }
+        val key = sha1(candidates.joinToString("|").ifEmpty { "default" })
+        val file = File(dir, "$key.png")
 
-        val dir = File(ctx.cacheDir, "artwork-v2").apply { mkdirs() }
-        val file = File(dir, sha1(candidates.joinToString("|")) + ".png")
-        if (file.exists() && file.length() > 0) return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
-
-        for (source in candidates) {
-            val bytes = runCatching { load(source, ctx.filesDir) }.getOrNull() ?: continue
-            val bitmap = Logos.decodeSquare(bytes, SIZE) ?: continue
-            val tmp = File(dir, file.name + ".tmp")
-            tmp.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-            tmp.renameTo(file)
-            return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+        // Android Auto asks for the same picture several times at once: build each one only once
+        val lock = locks.getOrPut(key) { Any() }
+        synchronized(lock) {
+            if (!file.exists() || file.length() == 0L) {
+                val bitmap = candidates.firstNotNullOfOrNull { source ->
+                    runCatching { load(source, ctx.filesDir) }.getOrNull()?.let { Logos.decodeSquare(it, SIZE) }
+                } ?: defaultPicture(ctx)
+                val tmp = File.createTempFile(key, ".tmp", dir)
+                tmp.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                if (!tmp.renameTo(file)) { tmp.delete(); throw FileNotFoundException("Could not cache artwork") }
+            }
         }
-        throw FileNotFoundException("No usable image")
+        return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+    }
+
+    /** The radio picture for stations without a usable logo, rendered as a crisp bitmap. */
+    private fun defaultPicture(ctx: android.content.Context): Bitmap {
+        val drawable = androidx.core.content.ContextCompat.getDrawable(ctx, com.andreiculeva.airwave.R.drawable.ic_station_default)!!
+        val bmp = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888)
+        drawable.setBounds(0, 0, SIZE, SIZE)
+        drawable.draw(android.graphics.Canvas(bmp))
+        return bmp
     }
 
     private fun load(source: String, filesDir: File): ByteArray? {
@@ -65,7 +76,8 @@ class ArtworkProvider : ContentProvider() {
     override fun update(uri: Uri, v: ContentValues?, s: String?, a: Array<out String>?): Int = 0
 
     companion object {
-        private const val SIZE = 320
+        private const val SIZE = 512
+        private val locks = java.util.concurrent.ConcurrentHashMap<String, Any>()
         private const val MAX_BYTES = 3L * 1024 * 1024
 
         fun uriFor(primary: String?, fallback: String?): Uri = Uri.Builder()
