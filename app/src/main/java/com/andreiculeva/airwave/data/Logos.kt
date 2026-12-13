@@ -55,7 +55,11 @@ object Logos {
         val canvas = Canvas(out)
         // logos with transparency look best on white in the car
         if (src.hasAlpha()) canvas.drawColor(Color.WHITE)
-        val scale = minOf(size.toFloat() / src.width, size.toFloat() / src.height)
+        // square-ish logos fill the whole tile (crop); wide or tall ones are fitted
+        val ratio = src.width.toFloat() / src.height
+        val fill = ratio in 0.8f..1.25f
+        val scale = if (fill) maxOf(size.toFloat() / src.width, size.toFloat() / src.height)
+        else minOf(size.toFloat() / src.width, size.toFloat() / src.height)
         val w = (src.width * scale).toInt()
         val h = (src.height * scale).toInt()
         val left = (size - w) / 2

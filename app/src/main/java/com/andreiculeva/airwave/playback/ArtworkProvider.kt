@@ -27,7 +27,7 @@ class ArtworkProvider : ContentProvider() {
         val candidates = listOfNotNull(uri.getQueryParameter("u"), uri.getQueryParameter("h")).filter { it.isNotBlank() }
         if (candidates.isEmpty()) throw FileNotFoundException("No image")
 
-        val dir = File(ctx.cacheDir, "artwork").apply { mkdirs() }
+        val dir = File(ctx.cacheDir, "artwork-v2").apply { mkdirs() }
         val file = File(dir, sha1(candidates.joinToString("|")) + ".png")
         if (file.exists() && file.length() > 0) return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
 

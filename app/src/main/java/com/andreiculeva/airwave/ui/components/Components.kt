@@ -85,6 +85,8 @@ fun StationArtwork(station: Station, size: Dp?, modifier: Modifier = Modifier, c
     }
     var index by remember(candidates) { mutableIntStateOf(0) }
     var loaded by remember(candidates) { mutableStateOf(false) }
+    // square-ish logos fill the tile; wide or tall ones are fitted with a small margin
+    var squareish by remember(candidates) { mutableStateOf(true) }
 
     val base = colorFor(station.name)
     val sized = if (size != null) modifier.size(size) else modifier.aspectRatio(1f)
@@ -114,14 +116,18 @@ fun StationArtwork(station: Station, size: Dp?, modifier: Modifier = Modifier, c
             AsyncImage(
                 model = candidates[index],
                 contentDescription = null,
-                contentScale = ContentScale.Fit,
+                contentScale = if (squareish) ContentScale.Crop else ContentScale.Fit,
                 onSuccess = { state ->
                     val d = state.result.drawable
                     // a 16 px favicon blown up looks worse than the initial: try the next source
-                    if (d.intrinsicWidth in 1 until Logos.MIN_SIZE) { index++ } else loaded = true
+                    if (d.intrinsicWidth in 1 until Logos.MIN_SIZE) { index++ } else {
+                        val w = d.intrinsicWidth; val h = d.intrinsicHeight
+                        squareish = w <= 0 || h <= 0 || (w.toFloat() / h) in 0.8f..1.25f
+                        loaded = true
+                    }
                 },
                 onError = { loaded = false; index++ },
-                modifier = Modifier.fillMaxSize().padding(if (loaded) (size?.value?.times(0.06f) ?: 8f).dp else 0.dp),
+                modifier = Modifier.fillMaxSize().padding(if (loaded && !squareish) (size?.value?.times(0.06f) ?: 8f).dp else 0.dp),
             )
         }
     }
