@@ -16,16 +16,22 @@ import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 @OptIn(UnstableApi::class)
 class BufferAheadLoadControl(
     private val bufferSeconds: () -> Int,
-    private val base: DefaultLoadControl = DefaultLoadControl.Builder()
-        // keep loading up to 3 minutes ahead (only possible when playing behind live)
-        .setBufferDurationsMs(150_000, 180_000, 1_500, 4_000)
-        .setPrioritizeTimeOverSizeThresholds(true)
-        .build(),
-) : LoadControl by base {
+) : DefaultLoadControl(
+    androidx.media3.exoplayer.upstream.DefaultAllocator(/* trimOnReset = */ true, C.DEFAULT_BUFFER_SEGMENT_SIZE),
+    // keep loading up to 3 minutes ahead (only possible when playing behind live)
+    /* minBufferMs = */ 150_000,
+    /* maxBufferMs = */ 180_000,
+    /* bufferForPlaybackMs = */ 1_500,
+    /* bufferForPlaybackAfterRebufferMs = */ 4_000,
+    /* targetBufferBytes = */ C.LENGTH_UNSET,
+    /* prioritizeTimeOverSizeThresholds = */ true,
+    /* backBufferDurationMs = */ 0,
+    /* retainBackBufferFromKeyframe = */ false,
+) {
 
     override fun shouldStartPlayback(parameters: LoadControl.Parameters): Boolean {
         val target = bufferSeconds()
-        if (target <= 0) return base.shouldStartPlayback(parameters)
+        if (target <= 0) return super.shouldStartPlayback(parameters)
         // after a dropout, don't make the listener wait the full amount again
         val needed = if (parameters.rebuffering) minOf(target, 15) else target
         return parameters.bufferedDurationUs >= needed * 1_000_000L
