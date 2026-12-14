@@ -73,6 +73,7 @@ fun SettingsScreen(contentPadding: PaddingValues, onBack: () -> Unit) {
     val autoCar by settings.autoPlayInCar.collectAsState()
     val resumeLaunch by settings.resumeOnLaunch.collectAsState()
     var showLanguages by remember { mutableStateOf(false) }
+    var showCarLog by remember { mutableStateOf(false) }
     val currentTag = remember(showLanguages) { AppCompatDelegate.getApplicationLocales().toLanguageTags().substringBefore(',') }
 
     val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -132,6 +133,8 @@ fun SettingsScreen(contentPadding: PaddingValues, onBack: () -> Unit) {
                 resumeLaunch,
             ) { settings.setResumeOnLaunch(it) }
 
+            ActionRow(Icons.Rounded.DirectionsCar, stringResource(R.string.car_log), stringResource(R.string.car_log_sub)) { showCarLog = true }
+
             Group(stringResource(R.string.your_stations))
             ActionRow(Icons.Rounded.FileUpload, stringResource(R.string.export), stringResource(R.string.export_sub)) { exportFavorites(context) }
             ActionRow(Icons.Rounded.FileDownload, stringResource(R.string.import_stations), stringResource(R.string.import_sub)) {
@@ -149,6 +152,30 @@ fun SettingsScreen(contentPadding: PaddingValues, onBack: () -> Unit) {
         }
     }
     if (showLanguages) LanguageDialog(currentTag) { showLanguages = false }
+    if (showCarLog) CarLogDialog { showCarLog = false }
+}
+
+@Composable
+private fun CarLogDialog(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val text = remember { com.andreiculeva.airwave.playback.CarLog.text() }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.car_log)) },
+        text = {
+            Text(
+                text.ifBlank { stringResource(R.string.car_log_empty) },
+                style = MaterialTheme.typography.bodySmall.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace),
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+            )
+        },
+        confirmButton = {
+            TextButton(enabled = text.isNotBlank(), onClick = {
+                context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))
+            }) { Text(stringResource(R.string.share)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
+    )
 }
 
 /** Languages the app is translated into, each written in its own language. */

@@ -111,6 +111,9 @@
     <string name="added_to_favorites">Added to favorites</string>
     <string name="removed_from_favorites">Removed from favorites</string>
     <string name="sleep_timer_30">Sleep in 30 minutes</string>
+    <string name="car_log">Android Auto log</string>
+    <string name="car_log_sub">What the car asked the app, for troubleshooting</string>
+    <string name="car_log_empty">Nothing yet. Connect to Android Auto first.</string>
     <string name="recent">Recent</string>
     <string name="genre_pop">Pop</string>
     <string name="genre_rock">Rock</string>

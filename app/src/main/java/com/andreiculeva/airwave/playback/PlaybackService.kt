@@ -90,6 +90,7 @@ class PlaybackService : MediaLibraryService() {
                 handler.removeCallbacks(clearIntentAfterCarPause)
                 carPauseAt = 0L
                 graph.settings.resumeIntent = true
+                CarLog.add("car switched off while playing: will resume next time")
                 Log.i(TAG, "Car switched off while playing; will resume next time")
             }
         }
@@ -103,9 +104,14 @@ class PlaybackService : MediaLibraryService() {
 
     private fun maybeResumeForCar() {
         val now = SystemClock.elapsedRealtime()
-        if (!graph.settings.autoPlayInCar.value || !graph.settings.resumeIntent) return
-        if (player.playWhenReady || now - lastCarResume < 60_000) return
+        when {
+            !graph.settings.autoPlayInCar.value -> { CarLog.add("auto-resume skipped: turned off in Settings"); return }
+            !graph.settings.resumeIntent -> { CarLog.add("auto-resume skipped: radio was stopped last time"); return }
+            player.playWhenReady -> return
+            now - lastCarResume < 60_000 -> return
+        }
         lastCarResume = now
+        CarLog.add("auto-resume: starting last station")
         Log.i(TAG, "Android Auto connected, resuming last station")
         resumeLastStation()
     }
@@ -433,9 +439,14 @@ class PlaybackService : MediaLibraryService() {
         MediaIds.ROOT -> rootChildren()
         MediaIds.EXPLORE -> exploreChildren()
         MediaIds.SUGGESTED -> {
+            // Google recommends about 10 suggestions; favorites first, recently played if there are none
             val favorites = graph.library.favorites.value
-            folderCache[MediaIds.FAVORITES] = favorites
-            stationItems(favorites, MediaIds.FAVORITES)
+            if (favorites.isNotEmpty()) {
+                folderCache[MediaIds.FAVORITES] = favorites
+                stationItems(favorites.take(10), MediaIds.FAVORITES)
+            } else {
+                stationItems(graph.library.recents.value.take(10), MediaIds.RECENTS)
+            }
         }
         MediaIds.FAVORITES -> {
             val favorites = graph.library.favorites.value
@@ -477,6 +488,7 @@ class PlaybackService : MediaLibraryService() {
                 .remove(Player.COMMAND_SEEK_FORWARD)
                 .remove(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)
                 .build()
+            CarLog.add("connect ${CarLog.shortPkg(controller.packageName)} (v${controller.controllerVersion})")
             // Car started: continue the radio if it was playing when the car was switched off.
             // (Android Auto connects in compatibility mode, where onPostConnect is never called.)
             if (controller.packageName in CAR_PACKAGES) handler.postDelayed({ maybeResumeForCar() }, 800)
@@ -497,6 +509,10 @@ class PlaybackService : MediaLibraryService() {
             browser: MediaSession.ControllerInfo,
             params: LibraryParams?,
         ): ListenableFuture<LibraryResult<MediaItem>> {
+            CarLog.add(
+                "root ${CarLog.shortPkg(browser.packageName)} suggested=${params?.isSuggested} recent=${params?.isRecent} " +
+                    "offline=${params?.isOffline} hints=${params?.extras?.keySet()?.joinToString(",")}"
+            )
             // Android Auto's "For you" page asks for suggestions: answer with favorites only
             val rootId = if (params?.isSuggested == true) MediaIds.SUGGESTED else MediaIds.ROOT
             val root = MediaItems.folder(this@PlaybackService, rootId, "Airwave", mediaType = MediaMetadata.MEDIA_TYPE_FOLDER_MIXED)
@@ -518,6 +534,8 @@ class PlaybackService : MediaLibraryService() {
             val all = childrenOf(parentId)
             val from = (page * pageSize).coerceAtMost(all.size)
             val to = (from + pageSize).coerceAtMost(all.size)
+            CarLog.add("list '$parentId' for ${CarLog.shortPkg(browser.packageName)}: ${all.size} items" +
+                all.take(3).joinToString(prefix = " [", postfix = if (all.size > 3) ", …]" else "]") { it.mediaMetadata.title.toString() })
             LibraryResult.ofItemList(ImmutableList.copyOf(all.subList(from, to)), params)
         }
 
@@ -582,6 +600,7 @@ class PlaybackService : MediaLibraryService() {
             startIndex: Int,
             startPositionMs: Long,
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = scope.future {
+            CarLog.add("play ${mediaItems.firstOrNull()?.mediaId} (${mediaItems.size} items) from ${CarLog.shortPkg(controller.packageName)}")
             if (mediaItems.size == 1) {
                 val (station, parent) = resolveRequest(mediaItems[0])
                     ?: throw IllegalArgumentException("Unknown station ${mediaItems[0].mediaId}")
@@ -598,6 +617,7 @@ class PlaybackService : MediaLibraryService() {
             mediaSession: MediaSession,
             controller: MediaSession.ControllerInfo,
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = scope.future {
+            CarLog.add("resume request from ${CarLog.shortPkg(controller.packageName)}")
             lastSessionPlaylist() ?: throw UnsupportedOperationException("Nothing played yet")
         }
 
