@@ -113,6 +113,14 @@
     <string name="car_log">Registro de Android Auto</string>
     <string name="car_log_sub">Lo que el coche pidió a la app, para resolver problemas</string>
     <string name="car_log_empty">Nada todavía. Conéctate primero a Android Auto.</string>
+    <string name="buffer">Búfer de conexión</string>
+    <string name="buffer_sub_off">Desactivado: en directo</string>
+    <string name="buffer_sub_on">Reproduce %1$d s por detrás para aguantar la mala señal</string>
+    <string name="buffer_explain">Airwave descarga algo de audio antes de empezar y lo guarda en reserva. La radio va un poco por detrás del directo, pero las zonas cortas sin cobertura, como los túneles, no cortan la música. Los búferes grandes tardan más en arrancar.</string>
+    <string name="buffer_off">Desactivado</string>
+    <string name="buffer_seconds">%1$d segundos</string>
+    <string name="status_filling">Llenando búfer %1$d/%2$d s</string>
+    <string name="status_reserve">En directo · %1$d s de reserva</string>
     <string name="recent">Recientes</string>
     <string name="genre_pop">Pop</string>
     <string name="genre_rock">Rock</string>

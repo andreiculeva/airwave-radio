@@ -310,14 +310,18 @@ fun MiniPlayer(state: PlayerUiState, onOpen: () -> Unit, onToggle: () -> Unit) {
 }
 
 @Composable
-fun statusLabel(state: PlayerUiState): String = stringResource(
-    when {
-        state.isReconnecting -> R.string.status_reconnecting
-        state.wantsToPlay && state.isBuffering -> R.string.status_connecting
-        state.isPlaying -> R.string.status_live
-        else -> R.string.status_paused
+fun statusLabel(state: PlayerUiState): String {
+    val target by AirwaveApp.graph.settings.bufferSeconds.collectAsState()
+    return when {
+        state.isReconnecting -> stringResource(R.string.status_reconnecting)
+        state.wantsToPlay && state.isBuffering && target > 0 ->
+            stringResource(R.string.status_filling, minOf(state.bufferedSeconds, target), target)
+        state.wantsToPlay && state.isBuffering -> stringResource(R.string.status_connecting)
+        state.isPlaying && target > 0 -> stringResource(R.string.status_reserve, state.bufferedSeconds)
+        state.isPlaying -> stringResource(R.string.status_live)
+        else -> stringResource(R.string.status_paused)
     }
-)
+}
 
 @Composable
 fun LoadingBox(modifier: Modifier = Modifier) {

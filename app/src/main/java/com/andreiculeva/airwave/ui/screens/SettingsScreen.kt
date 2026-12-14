@@ -1,5 +1,6 @@
 package com.andreiculeva.airwave.ui.screens
 
+import androidx.compose.material.icons.rounded.SignalCellularAlt
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
@@ -74,6 +75,8 @@ fun SettingsScreen(contentPadding: PaddingValues, onBack: () -> Unit) {
     val resumeLaunch by settings.resumeOnLaunch.collectAsState()
     var showLanguages by remember { mutableStateOf(false) }
     var showCarLog by remember { mutableStateOf(false) }
+    var showBuffer by remember { mutableStateOf(false) }
+    val bufferSeconds by settings.bufferSeconds.collectAsState()
     val currentTag = remember(showLanguages) { AppCompatDelegate.getApplicationLocales().toLanguageTags().substringBefore(',') }
 
     val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -133,6 +136,11 @@ fun SettingsScreen(contentPadding: PaddingValues, onBack: () -> Unit) {
                 resumeLaunch,
             ) { settings.setResumeOnLaunch(it) }
 
+            ActionRow(
+                Icons.Rounded.SignalCellularAlt,
+                stringResource(R.string.buffer),
+                if (bufferSeconds > 0) stringResource(R.string.buffer_sub_on, bufferSeconds) else stringResource(R.string.buffer_sub_off),
+            ) { showBuffer = true }
             ActionRow(Icons.Rounded.DirectionsCar, stringResource(R.string.car_log), stringResource(R.string.car_log_sub)) { showCarLog = true }
 
             Group(stringResource(R.string.your_stations))
@@ -153,6 +161,35 @@ fun SettingsScreen(contentPadding: PaddingValues, onBack: () -> Unit) {
     }
     if (showLanguages) LanguageDialog(currentTag) { showLanguages = false }
     if (showCarLog) CarLogDialog { showCarLog = false }
+    if (showBuffer) BufferDialog(bufferSeconds, { settings.setBufferSeconds(it) }) { showBuffer = false }
+}
+
+@Composable
+private fun BufferDialog(current: Int, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.buffer)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(stringResource(R.string.buffer_explain), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.padding(top = 8.dp))
+                listOf(0, 10, 30, 60, 120).forEach { s ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable { onPick(s); onDismiss() }.padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = current == s, onClick = { onPick(s); onDismiss() })
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            if (s == 0) stringResource(R.string.buffer_off) else stringResource(R.string.buffer_seconds, s),
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
+    )
 }
 
 @Composable

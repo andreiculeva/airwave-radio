@@ -70,22 +70,10 @@ object MediaItems {
     const val BROWSE_ACTION_SIMILAR = "airwave.browse.SIMILAR"
 
     fun rootExtras(context: Context): Bundle = Bundle().apply {
-        putBoolean("android.media.browse.SEARCH_SUPPORTED", true)
+        // no search in the car: favorites only (voice requests still match your favorites)
+        putBoolean("android.media.browse.SEARCH_SUPPORTED", false)
         putInt(CONTENT_STYLE_BROWSABLE, STYLE_LIST)
         putInt(CONTENT_STYLE_PLAYABLE, STYLE_LIST)
-        fun action(id: String, label: Int, icon: Int) = Bundle().apply {
-            putString(ACTION_KEY_ID, id)
-            putString(ACTION_KEY_LABEL, context.getString(label))
-            putString(ACTION_KEY_ICON, resourceUri(context, icon).toString())
-        }
-        putParcelableArrayList(
-            ACTION_ROOT_LIST,
-            arrayListOf(
-                action(BROWSE_ACTION_FAV_ADD, R.string.add_favorite, R.drawable.ic_heart_outline),
-                action(BROWSE_ACTION_FAV_REMOVE, R.string.remove_favorite, R.drawable.ic_heart),
-                action(BROWSE_ACTION_SIMILAR, R.string.similar_stations, R.drawable.ic_similar),
-            ),
-        )
     }
 
     /** Always a content:// PNG from [ArtworkProvider] (falls back to the default radio picture). */
@@ -144,9 +132,7 @@ object MediaItems {
     ): MediaItem {
         val base = metadata(context, station)
         val extras = Bundle(base.extras ?: Bundle()).apply {
-            val actions = arrayListOf(if (favorite) BROWSE_ACTION_FAV_REMOVE else BROWSE_ACTION_FAV_ADD)
-            if (station.tagList.isNotEmpty()) actions += BROWSE_ACTION_SIMILAR
-            putStringArrayList(ACTION_ID_LIST, actions)
+            // no per-station buttons in the car: keep it simple
             group?.let { putString(GROUP_TITLE, it) }
         }
         return MediaItem.Builder()

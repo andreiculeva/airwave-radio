@@ -113,6 +113,14 @@
     <string name="car_log">Android Auto-logboek</string>
     <string name="car_log_sub">Wat de auto aan de app vroeg, voor probleemoplossing</string>
     <string name="car_log_empty">Nog niets. Verbind eerst met Android Auto.</string>
+    <string name="buffer">Verbindingsbuffer</string>
+    <string name="buffer_sub_off">Uit: live</string>
+    <string name="buffer_sub_on">Speelt %1$d s achter om zwak bereik op te vangen</string>
+    <string name="buffer_explain">Airwave downloadt wat audio voordat het begint en houdt dat in reserve. De radio loopt iets achter op live, maar korte dode zones zoals tunnels onderbreken de muziek niet. Grotere buffers starten trager.</string>
+    <string name="buffer_off">Uit</string>
+    <string name="buffer_seconds">%1$d seconden</string>
+    <string name="status_filling">Buffer vullen %1$d/%2$d s</string>
+    <string name="status_reserve">Live · %1$d s reserve</string>
     <string name="recent">Recent</string>
     <string name="genre_pop">Pop</string>
     <string name="genre_rock">Rock</string>

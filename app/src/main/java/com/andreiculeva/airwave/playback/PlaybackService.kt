@@ -75,6 +75,18 @@ class PlaybackService : MediaLibraryService() {
     private var retryRunnable: Runnable? = null
     private var pausedAt = 0L
 
+    /** True while the phone is connected to Android Auto. */
+    private var inCar = false
+    private val carObserver = androidx.lifecycle.Observer<Int> { type ->
+        val nowInCar = type == androidx.car.app.connection.CarConnection.CONNECTION_TYPE_PROJECTION
+        if (nowInCar != inCar) {
+            inCar = nowInCar
+            CarLog.add(if (inCar) "Android Auto session started" else "Android Auto session ended")
+            updateCustomLayout()
+        }
+    }
+    private var carConnection: androidx.car.app.connection.CarConnection? = null
+
     // auto-resume in the car
     private var carPauseAt = 0L
     private var lastCarResume = 0L
@@ -134,12 +146,10 @@ class PlaybackService : MediaLibraryService() {
         val httpFactory = OkHttpDataSource.Factory(graph.streamClient).setUserAgent(graph.userAgent)
         val dataSourceFactory = DefaultDataSource.Factory(this, httpFactory)
         val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
-            .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(6))
+            .setLoadErrorHandlingPolicy(PatientLoadErrorPolicy { graph.settings.bufferSeconds.value })
 
-        // Generous buffer so short tunnels / dead zones in the car don't interrupt the music.
-        val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(30_000, 90_000, 1_500, 4_000)
-            .build()
+        // Optional "connection buffer": play behind live and keep a reserve for dead zones.
+        val loadControl = BufferAheadLoadControl({ graph.settings.bufferSeconds.value })
 
         player = ExoPlayer.Builder(this)
             .setMediaSourceFactory(mediaSourceFactory)
@@ -175,6 +185,9 @@ class PlaybackService : MediaLibraryService() {
             getSystemService(android.media.AudioManager::class.java)?.registerAudioDeviceCallback(audioDeviceCallback, handler)
         }
 
+        carConnection = runCatching { androidx.car.app.connection.CarConnection(this) }.getOrNull()
+        carConnection?.type?.observeForever(carObserver)
+
         connectivity = getSystemService(ConnectivityManager::class.java)
         runCatching { connectivity?.registerDefaultNetworkCallback(networkCallback) }
 
@@ -193,6 +206,7 @@ class PlaybackService : MediaLibraryService() {
 
     override fun onDestroy() {
         runCatching { connectivity?.unregisterNetworkCallback(networkCallback) }
+        carConnection?.type?.removeObserver(carObserver)
         runCatching { getSystemService(android.media.AudioManager::class.java)?.unregisterAudioDeviceCallback(audioDeviceCallback) }
         handler.removeCallbacks(clearIntentAfterCarPause)
         cancelRetry()
@@ -360,15 +374,14 @@ class PlaybackService : MediaLibraryService() {
 
     private suspend fun searchStations(query: String): List<Station> {
         searchCache[query]?.let { return it }
-        // Voice search like "Radio Deejay" or "jazz": check favorites first, then the directory
-        val q = query.trim()
-        val local = graph.library.favorites.value.filter { it.name.contains(q, ignoreCase = true) }
-        val remote = runCatching { graph.search.search(q).stations }.getOrDefault(emptyList())
-        val ids = local.map { it.uuid }.toHashSet()
-        return (local + remote.filter { ids.add(it.uuid) }).also {
-            graph.library.remember(it)
-            searchCache[query] = it
-        }
+        // Voice requests in the car ("play Radio Deejay on Airwave") only pick from your favorites
+        val q = com.andreiculeva.airwave.data.Fuzzy.Query(query)
+        return graph.library.favorites.value
+            .map { it to com.andreiculeva.airwave.data.Fuzzy.score(q, com.andreiculeva.airwave.data.Fuzzy.compact(it.name)) }
+            .filter { it.second > 0 }
+            .sortedByDescending { it.second }
+            .map { it.first }
+            .also { searchCache[query] = it }
     }
 
     private suspend fun lastSessionPlaylist(): MediaSession.MediaItemsWithStartPosition? {
@@ -408,11 +421,9 @@ class PlaybackService : MediaLibraryService() {
     }
 
     /** Android Auto shows these as tabs (it supports up to 4). */
+    /** In the car: just your favorites. Stations are added from the phone. */
     private fun rootChildren(): List<MediaItem> = listOf(
         MediaItems.folder(this, MediaIds.FAVORITES, getString(R.string.favorites), iconRes = R.drawable.ic_folder_favorites, childrenAsGrid = true),
-        MediaItems.folder(this, MediaIds.RECENTS, getString(R.string.recent), iconRes = R.drawable.ic_folder_recents),
-        MediaItems.folder(this, MediaIds.LOCAL, getString(R.string.near_you), iconRes = R.drawable.ic_folder_local),
-        MediaItems.folder(this, MediaIds.EXPLORE, getString(R.string.explore), iconRes = R.drawable.ic_folder_explore, mediaType = MediaMetadata.MEDIA_TYPE_FOLDER_MIXED),
     )
 
     private fun exploreChildren(): List<MediaItem> = listOf(
@@ -437,16 +448,11 @@ class PlaybackService : MediaLibraryService() {
 
     private suspend fun directChildrenOf(parentId: String): List<MediaItem> = when (parentId) {
         MediaIds.ROOT -> rootChildren()
-        MediaIds.EXPLORE -> exploreChildren()
         MediaIds.SUGGESTED -> {
-            // Google recommends about 10 suggestions; favorites first, recently played if there are none
+            // "For you": favorites only (Google recommends about 10)
             val favorites = graph.library.favorites.value
-            if (favorites.isNotEmpty()) {
-                folderCache[MediaIds.FAVORITES] = favorites
-                stationItems(favorites.take(10), MediaIds.FAVORITES)
-            } else {
-                stationItems(graph.library.recents.value.take(10), MediaIds.RECENTS)
-            }
+            folderCache[MediaIds.FAVORITES] = favorites
+            stationItems(favorites.take(10), MediaIds.FAVORITES)
         }
         MediaIds.FAVORITES -> {
             val favorites = graph.library.favorites.value
@@ -454,6 +460,8 @@ class PlaybackService : MediaLibraryService() {
             if (favorites.isEmpty()) listOf(MediaItems.message(this, MediaIds.INFO_PREFIX + "fav", getString(R.string.car_empty_favorites), R.drawable.ic_folder_favorites))
             else stationItems(favorites, MediaIds.FAVORITES)
         }
+        // nothing else is offered in the car
+        MediaIds.RECENTS, MediaIds.LOCAL, MediaIds.TOP, MediaIds.EXPLORE, MediaIds.COUNTRIES -> emptyList()
         MediaIds.GENRES -> CAR_GENRES.map { (tag, label) ->
             MediaItems.folder(this, MediaIds.GENRE_PREFIX + tag, getString(label))
         }
@@ -464,11 +472,7 @@ class PlaybackService : MediaLibraryService() {
                 resources.getQuantityString(R.plurals.station_count, c.stationCount, c.stationCount),
             )
         }
-        else -> {
-            val stations = loadFolder(parentId)
-            if (stations.isEmpty() && parentId != MediaIds.RECENTS) throw java.io.IOException("Empty list for $parentId")
-            stationItems(stations, parentId)
-        }
+        else -> if (parentId.startsWith("search:")) stationItems(folderCache[parentId].orEmpty(), parentId) else emptyList()
     }
 
     private inner class LibraryCallback : MediaLibrarySession.Callback {
@@ -492,10 +496,11 @@ class PlaybackService : MediaLibraryService() {
             // Car started: continue the radio if it was playing when the car was switched off.
             // (Android Auto connects in compatibility mode, where onPostConnect is never called.)
             if (controller.packageName in CAR_PACKAGES) handler.postDelayed({ maybeResumeForCar() }, 800)
+            val isCar = controller.packageName in CAR_PACKAGES
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                 .setAvailableSessionCommands(sessionCommands)
                 .setAvailablePlayerCommands(playerCommands)
-                .setCustomLayout(customLayout())
+                .setCustomLayout(if (isCar || inCar) ImmutableList.of() else customLayout())
                 .build()
         }
 
@@ -706,7 +711,9 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private fun updateCustomLayout() {
-        if (::session.isInitialized) session.setCustomLayout(customLayout())
+        if (!::session.isInitialized) return
+        // Android Auto shows only play/pause and previous/next; the phone keeps heart and sleep timer
+        session.setCustomLayout(if (inCar) ImmutableList.of() else customLayout())
     }
 
     private fun setSleepTimer(minutes: Int) {

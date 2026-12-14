@@ -113,6 +113,14 @@
     <string name="car_log">Android Auto günlüğü</string>
     <string name="car_log_sub">Aracın uygulamadan istedikleri, sorun giderme için</string>
     <string name="car_log_empty">Henüz bir şey yok. Önce Android Auto\'ya bağlanın.</string>
+    <string name="buffer">Bağlantı arabelleği</string>
+    <string name="buffer_sub_off">Kapalı: canlı</string>
+    <string name="buffer_sub_on">Zayıf sinyale karşı %1$d sn geriden çalar</string>
+    <string name="buffer_explain">Airwave çalmaya başlamadan önce biraz ses indirir ve yedekte tutar. Radyo canlı yayının biraz gerisinden çalar, ancak tüneller gibi kısa çekmeyen yerler müziği kesmez. Büyük arabellekler daha geç başlar.</string>
+    <string name="buffer_off">Kapalı</string>
+    <string name="buffer_seconds">%1$d saniye</string>
+    <string name="status_filling">Arabellek doluyor %1$d/%2$d sn</string>
+    <string name="status_reserve">Canlı · %1$d sn yedek</string>
     <string name="recent">Son</string>
     <string name="genre_pop">Pop</string>
     <string name="genre_rock">Rock</string>

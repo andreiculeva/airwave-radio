@@ -26,6 +26,8 @@ data class PlayerUiState(
     val streamTitle: String? = null,
     val sleepAt: Long = 0L,
     val hasQueue: Boolean = false,
+    /** Seconds of audio downloaded ahead of what you hear. */
+    val bufferedSeconds: Int = 0,
 )
 
 /** App-side handle to the [PlaybackService] through a Media3 [MediaController]. */
@@ -85,7 +87,24 @@ class PlayerConnection(private val context: Context) {
             streamTitle = title?.takeIf { station != null && !it.equals(station.name, ignoreCase = true) },
             sleepAt = c.sessionExtras.getLong(PlaybackService.EXTRA_SLEEP_AT, 0L),
             hasQueue = c.mediaItemCount > 1,
+            bufferedSeconds = ((c.totalBufferedDuration) / 1000).toInt().coerceAtLeast(0),
         )
+        ensureTicker()
+    }
+
+    // the buffer level isn't reported as an event, so refresh it every second while playing
+    private val ticker = android.os.Handler(android.os.Looper.getMainLooper())
+    private var ticking = false
+    private val tick = object : Runnable {
+        override fun run() {
+            val c = controller
+            if (c == null || !c.playWhenReady) { ticking = false; return }
+            refresh()
+            ticker.postDelayed(this, 1000)
+        }
+    }
+    private fun ensureTicker() {
+        if (!ticking && controller?.playWhenReady == true) { ticking = true; ticker.postDelayed(tick, 1000) }
     }
 
     /** Plays [station]; [queue] (the list it was picked from) makes next/previous switch stations. */

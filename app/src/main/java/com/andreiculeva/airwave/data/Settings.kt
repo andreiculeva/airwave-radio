@@ -39,6 +39,11 @@ class Settings(context: Context) {
         get() = prefs.getBoolean("resume_intent", false)
         set(value) { prefs.edit().putBoolean("resume_intent", value).apply() }
 
+    /** Seconds of audio to collect before playing (plays slightly behind live; rides out weak signal). 0 = off. */
+    private val _bufferSeconds = MutableStateFlow(prefs.getInt("buffer_seconds", 0))
+    val bufferSeconds: StateFlow<Int> = _bufferSeconds.asStateFlow()
+    fun setBufferSeconds(s: Int) { _bufferSeconds.value = s; prefs.edit().putInt("buffer_seconds", s).apply() }
+
     var recentSearches: List<String>
         get() = prefs.getString("recent_searches", "")!!.split('\n').filter { it.isNotBlank() }
         set(value) { prefs.edit().putString("recent_searches", value.take(8).joinToString("\n")).apply() }
