@@ -143,7 +143,10 @@ class PlaybackService : MediaLibraryService() {
     override fun onCreate() {
         super.onCreate()
 
-        val httpFactory = OkHttpDataSource.Factory(graph.streamClient).setUserAgent(graph.userAgent)
+        // Radio streams reconnect in the background on dropouts while the buffer keeps playing
+        val httpFactory = ReconnectingStreamDataSource.Factory(graph.streamClient, graph.userAgent) { title ->
+            handler.post { scheduleStreamTitle(title) }
+        }
         val dataSourceFactory = DefaultDataSource.Factory(this, httpFactory)
         val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
             .setLoadErrorHandlingPolicy(PatientLoadErrorPolicy { graph.settings.bufferSeconds.value })
@@ -282,6 +285,16 @@ class PlaybackService : MediaLibraryService() {
                 }
             }
         }
+    }
+
+    /**
+     * Song titles arrive when the audio is downloaded; when playing behind live (connection buffer)
+     * show them when that part is actually heard.
+     */
+    private fun scheduleStreamTitle(title: String) {
+        val uuid = currentUuid
+        val delayMs = (player.bufferedPosition - player.currentPosition).coerceIn(0L, 300_000L)
+        handler.postDelayed({ if (currentUuid == uuid) applyStreamTitle(title) }, delayMs)
     }
 
     /** Shows "Artist – Song" from the stream as the title everywhere (app, lock screen, car). */

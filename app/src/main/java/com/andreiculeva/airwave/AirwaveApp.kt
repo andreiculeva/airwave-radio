@@ -59,7 +59,7 @@ class AppGraph(val context: Context) {
     /** Streams never end, so no read timeout on the whole call — only on individual reads. */
     val streamClient: OkHttpClient = apiClient.newBuilder()
         .connectTimeout(12, TimeUnit.SECONDS)
-        .readTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(10, TimeUnit.SECONDS)
         .retryOnConnectionFailure(true)
         .build()
 
