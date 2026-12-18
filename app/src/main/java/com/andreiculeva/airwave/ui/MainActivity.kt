@@ -1,5 +1,9 @@
 package com.andreiculeva.airwave.ui
 
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.clickable
 import com.andreiculeva.airwave.R
 import androidx.compose.ui.res.stringResource
 import android.Manifest
@@ -192,7 +196,28 @@ fun AirwaveRoot() {
             enter = slideInVertically(tween(320)) { it } + fadeIn(),
             exit = slideOutVertically(tween(280)) { it } + fadeOut(),
         ) {
-            PlayerScreen(onClose = { showPlayer = false })
+            // The player covers the whole screen: it must catch every touch, so nothing behind it
+            // (like the Home tab) gets tapped by accident. Swipe down to close it.
+            var dragY by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { translationY = dragY.coerceAtLeast(0f) }
+                    .clickable(
+                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                        indication = null,
+                    ) { }
+                    .draggable(
+                        orientation = androidx.compose.foundation.gestures.Orientation.Vertical,
+                        state = androidx.compose.foundation.gestures.rememberDraggableState { delta -> dragY = (dragY + delta).coerceAtLeast(0f) },
+                        onDragStopped = { velocity ->
+                            if (dragY > 250f || velocity > 1500f) showPlayer = false
+                            dragY = 0f
+                        },
+                    ),
+            ) {
+                PlayerScreen(onClose = { showPlayer = false })
+            }
         }
     }
     BackHandler(enabled = showPlayer) { showPlayer = false }
