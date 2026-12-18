@@ -122,6 +122,12 @@
     <string name="status_filling">Заполнение буфера %1$d/%2$d с</string>
     <string name="status_reserve">В эфире · запас %1$d с</string>
     <string name="song_copied">Название песни скопировано</string>
+    <string name="update">Проверить обновления</string>
+    <string name="update_now">Доступно обновление</string>
+    <string name="update_available">Сборка %1$d готова: нажмите, чтобы скачать</string>
+    <string name="update_current">У вас последняя версия (сборка %1$d)</string>
+    <string name="update_checking">Проверка…</string>
+    <string name="update_tap">Нажмите, чтобы скачать последнюю версию</string>
     <string name="recent">Недавние</string>
     <string name="genre_pop">Pop</string>
     <string name="genre_rock">Rock</string>

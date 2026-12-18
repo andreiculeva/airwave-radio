@@ -122,6 +122,12 @@
     <string name="status_filling">Remplissage %1$d/%2$d s</string>
     <string name="status_reserve">En direct · %1$d s de réserve</string>
     <string name="song_copied">Titre copié</string>
+    <string name="update">Rechercher des mises à jour</string>
+    <string name="update_now">Mise à jour disponible</string>
+    <string name="update_available">La version %1$d est prête : touchez pour la télécharger</string>
+    <string name="update_current">Vous avez la dernière version (%1$d)</string>
+    <string name="update_checking">Vérification…</string>
+    <string name="update_tap">Touchez pour télécharger la dernière version</string>
     <string name="recent">Récents</string>
     <string name="genre_pop">Pop</string>
     <string name="genre_rock">Rock</string>

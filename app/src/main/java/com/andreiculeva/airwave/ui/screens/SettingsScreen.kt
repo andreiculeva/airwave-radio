@@ -1,5 +1,6 @@
 package com.andreiculeva.airwave.ui.screens
 
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.SignalCellularAlt
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
@@ -150,6 +151,7 @@ fun SettingsScreen(contentPadding: PaddingValues, onBack: () -> Unit) {
             }
 
             Group(stringResource(R.string.about))
+            UpdateRow()
             ActionRow(Icons.Rounded.Info, "Airwave ${BuildConfig.VERSION_NAME}", stringResource(R.string.about_sub)) {}
             Text(
                 stringResource(R.string.aa_tip),
@@ -249,6 +251,44 @@ private fun LanguageDialog(current: String, onDismiss: () -> Unit) {
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
+}
+
+private const val APK_URL = "https://github.com/andreiculeva/airwave-radio/releases/download/latest/Airwave.apk"
+private const val RELEASE_API = "https://api.github.com/repos/andreiculeva/airwave-radio/releases/tags/latest"
+
+/** Checks GitHub for a newer build; tapping downloads the latest APK. */
+@Composable
+private fun UpdateRow() {
+    val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+    val current = BuildConfig.VERSION_CODE
+    var latest by remember { mutableStateOf<Int?>(null) }
+    var checked by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        latest = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                val request = okhttp3.Request.Builder().url(RELEASE_API)
+                    .header("Accept", "application/vnd.github+json")
+                    .header("User-Agent", AirwaveApp.graph.userAgent).build()
+                AirwaveApp.graph.apiClient.newCall(request).execute().use { r ->
+                    // release title is "Airwave (build N)"
+                    Regex("build (\\d+)").find(r.body?.string().orEmpty())?.groupValues?.get(1)?.toIntOrNull()
+                }
+            }.getOrNull()
+        }
+        checked = true
+    }
+    val newer = latest?.let { it > current } == true
+    val subtitle = when {
+        !checked -> stringResource(R.string.update_checking)
+        newer -> stringResource(R.string.update_available, latest!!)
+        latest != null -> stringResource(R.string.update_current, current)
+        else -> stringResource(R.string.update_tap)
+    }
+    ActionRow(
+        Icons.Rounded.SystemUpdate,
+        stringResource(if (newer) R.string.update_now else R.string.update),
+        subtitle,
+    ) { runCatching { uriHandler.openUri(APK_URL) } }
 }
 
 @Composable

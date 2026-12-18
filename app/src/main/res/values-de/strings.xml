@@ -122,6 +122,12 @@
     <string name="status_filling">Puffer füllt sich %1$d/%2$d s</string>
     <string name="status_reserve">Live · %1$d s Reserve</string>
     <string name="song_copied">Songtitel kopiert</string>
+    <string name="update">Nach Updates suchen</string>
+    <string name="update_now">Update verfügbar</string>
+    <string name="update_available">Build %1$d ist da: zum Herunterladen tippen</string>
+    <string name="update_current">Du hast die neueste Version (Build %1$d)</string>
+    <string name="update_checking">Wird geprüft…</string>
+    <string name="update_tap">Tippen, um die neueste Version zu laden</string>
     <string name="recent">Zuletzt</string>
     <string name="genre_pop">Pop</string>
     <string name="genre_rock">Rock</string>
