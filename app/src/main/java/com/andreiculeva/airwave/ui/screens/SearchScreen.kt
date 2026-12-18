@@ -67,9 +67,17 @@ fun SearchScreen(
     val graph = AirwaveApp.graph
     val player = playerState()
     val favIds = favoriteIds()
-    var query by rememberSaveable { mutableStateOf("") }
-    var results by remember { mutableStateOf<List<Station>?>(null) }
-    var streamLink by remember { mutableStateOf<String?>(null) }
+    // kept outside the screen so coming back shows the same results, at the same scroll position
+    var query by rememberSaveable { mutableStateOf(SearchMemory.query) }
+    var results by remember { mutableStateOf(if (SearchMemory.query == query) SearchMemory.results else null) }
+    var streamLink by remember { mutableStateOf(if (SearchMemory.query == query) SearchMemory.link else null) }
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState(SearchMemory.scrollIndex, SearchMemory.scrollOffset)
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose {
+            SearchMemory.scrollIndex = listState.firstVisibleItemIndex
+            SearchMemory.scrollOffset = listState.firstVisibleItemScrollOffset
+        }
+    }
     var loading by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     var attempt by remember { mutableStateOf(0) }
@@ -79,7 +87,14 @@ fun SearchScreen(
 
     LaunchedEffect(query, attempt) {
         val q = query.trim()
-        if (q.length < 2) { results = null; streamLink = null; loading = false; failed = false; return@LaunchedEffect }
+        if (q.length < 2) {
+            results = null; streamLink = null; loading = false; failed = false
+            SearchMemory.save(query, null, null)
+            return@LaunchedEffect
+        }
+        // already have these results (coming back to the page): don't search again
+        if (attempt == 0 && SearchMemory.query == query && SearchMemory.results != null && results != null) return@LaunchedEffect
+        SearchMemory.scrollIndex = 0; SearchMemory.scrollOffset = 0
         delay(300) // debounce while typing
         loading = true
         failed = false
@@ -93,6 +108,8 @@ fun SearchScreen(
             failed = true; null
         }
         loading = false
+        if (!failed) SearchMemory.save(query, results, streamLink)
+        runCatching { listState.scrollToItem(0) } // new results start at the top
     }
 
     fun commit(q: String) {
@@ -127,6 +144,7 @@ fun SearchScreen(
 
         LazyColumn(
             Modifier.fillMaxSize(),
+            state = listState,
             contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + 16.dp),
         ) {
             val r = results
@@ -205,4 +223,14 @@ private fun PlayLinkRow(link: String) {
             }
         }
     }
+}
+
+/** The last search, so returning to the page restores it instantly. */
+object SearchMemory {
+    var query = ""
+    var results: List<Station>? = null
+    var link: String? = null
+    var scrollIndex = 0
+    var scrollOffset = 0
+    fun save(q: String, r: List<Station>?, l: String?) { query = q; results = r; link = l }
 }
