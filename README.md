@@ -2,7 +2,7 @@
 
 A simple, fast internet radio app for Android, with full **Android Auto** support.
 
-**[Download the latest APK](https://github.com/andreiculeva/airwave-radio/releases/download/latest/Airwave.apk)** (built automatically from `main`).
+**[Download the latest APK](https://github.com/andreiculeva/airwave-radio/releases/latest/download/Airwave.apk)** (built automatically from `main`).
 
 ## Features
 
@@ -35,7 +35,7 @@ Android Auto settings → tap **Version** 10 times → ⋮ menu → **Developer 
 ./gradlew assembleRelease
 ```
 
-Every push to `main` is built by GitHub Actions and published as the `latest` release.
+Every push to `main` is built by GitHub Actions. To publish a new version, raise `VERSION_NAME` in `version.properties` and add a section for it to `CHANGELOG.md`; the build then creates the release `vX.Y.Z` with those notes.
 To sign with your own permanent key, add these repository secrets:
 `AIRWAVE_KEYSTORE_B64` (base64 of the .jks), `AIRWAVE_KEYSTORE_PASSWORD`, `AIRWAVE_KEY_ALIAS`, `AIRWAVE_KEY_PASSWORD`.
 

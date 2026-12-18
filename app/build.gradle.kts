@@ -21,8 +21,12 @@ android {
         applicationId = "com.andreiculeva.airwave"
         minSdk = 26
         targetSdk = 35
-        versionCode = (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1)
-        versionName = "1.0." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0")
+        // version.properties holds the version; the version code is derived from it (1.2.3 -> 10203)
+        val versionProps = java.util.Properties().apply { rootProject.file("version.properties").inputStream().use { load(it) } }
+        val name = versionProps.getProperty("VERSION_NAME").trim()
+        val (major, minor, patch) = name.split('.').map { it.toInt() }
+        versionCode = major * 10_000 + minor * 100 + patch
+        versionName = name
     }
 
     signingConfigs {

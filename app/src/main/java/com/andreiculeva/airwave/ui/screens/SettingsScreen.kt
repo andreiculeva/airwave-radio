@@ -253,42 +253,121 @@ private fun LanguageDialog(current: String, onDismiss: () -> Unit) {
     )
 }
 
-private const val APK_URL = "https://github.com/andreiculeva/airwave-radio/releases/download/latest/Airwave.apk"
-private const val RELEASE_API = "https://api.github.com/repos/andreiculeva/airwave-radio/releases/tags/latest"
+private sealed interface UpdateState {
+    data object Idle : UpdateState
+    data object Checking : UpdateState
+    data object UpToDate : UpdateState
+    data object Failed : UpdateState
+    data class Available(val update: com.andreiculeva.airwave.data.Updater.Update) : UpdateState
+    data class Downloading(val update: com.andreiculeva.airwave.data.Updater.Update, val progress: Float) : UpdateState
+    data class Ready(val update: com.andreiculeva.airwave.data.Updater.Update, val apk: java.io.File) : UpdateState
+}
 
-/** Checks GitHub for a newer build; tapping downloads the latest APK. */
+/** Check for updates: first checks GitHub; if there is a new version it turns green and offers download and install. */
 @Composable
 private fun UpdateRow() {
-    val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
-    val current = BuildConfig.VERSION_CODE
-    var latest by remember { mutableStateOf<Int?>(null) }
-    var checked by remember { mutableStateOf(false) }
-    androidx.compose.runtime.LaunchedEffect(Unit) {
-        latest = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            runCatching {
-                val request = okhttp3.Request.Builder().url(RELEASE_API)
-                    .header("Accept", "application/vnd.github+json")
-                    .header("User-Agent", AirwaveApp.graph.userAgent).build()
-                AirwaveApp.graph.apiClient.newCall(request).execute().use { r ->
-                    // release title is "Airwave (build N)"
-                    Regex("build (\\d+)").find(r.body?.string().orEmpty())?.groupValues?.get(1)?.toIntOrNull()
-                }
-            }.getOrNull()
+    val context = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var state by remember { mutableStateOf<UpdateState>(UpdateState.Idle) }
+    val updater = com.andreiculeva.airwave.data.Updater
+
+    fun check() {
+        state = UpdateState.Checking
+        scope.launch {
+            state = try {
+                updater.check()?.let { UpdateState.Available(it) } ?: UpdateState.UpToDate
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { UpdateState.Failed }
         }
-        checked = true
     }
-    val newer = latest?.let { it > current } == true
-    val subtitle = when {
-        !checked -> stringResource(R.string.update_checking)
-        newer -> stringResource(R.string.update_available, latest!!)
-        latest != null -> stringResource(R.string.update_current, current)
-        else -> stringResource(R.string.update_tap)
+
+    fun downloadAndInstall(update: com.andreiculeva.airwave.data.Updater.Update) {
+        state = UpdateState.Downloading(update, 0f)
+        scope.launch {
+            state = try {
+                val apk = updater.download(context, update) { p -> state = UpdateState.Downloading(update, p) }
+                UpdateState.Ready(update, apk)
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { UpdateState.Failed }
+            (state as? UpdateState.Ready)?.let { install(context, it.apk) }
+        }
     }
-    ActionRow(
-        Icons.Rounded.SystemUpdate,
-        stringResource(if (newer) R.string.update_now else R.string.update),
-        subtitle,
-    ) { runCatching { uriHandler.openUri(APK_URL) } }
+
+    when (val s = state) {
+        is UpdateState.Available, is UpdateState.Downloading, is UpdateState.Ready -> {
+            val update = when (s) {
+                is UpdateState.Available -> s.update
+                is UpdateState.Downloading -> s.update
+                is UpdateState.Ready -> s.update
+                else -> return
+            }
+            val green = androidx.compose.ui.graphics.Color(0xFF2E7D32)
+            androidx.compose.material3.Surface(
+                color = green.copy(alpha = 0.16f),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            ) {
+                Column(Modifier.padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.SystemUpdate, null, tint = androidx.compose.ui.graphics.Color(0xFF43A047))
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(stringResource(R.string.update_now), style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                stringResource(R.string.update_version, BuildConfig.VERSION_NAME, update.version),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    if (update.notes.isNotBlank()) {
+                        Spacer(Modifier.padding(top = 8.dp))
+                        Text(update.notes.take(600), style = MaterialTheme.typography.bodySmall, maxLines = 10,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    }
+                    Spacer(Modifier.padding(top = 12.dp))
+                    when (s) {
+                        is UpdateState.Downloading -> {
+                            androidx.compose.material3.LinearProgressIndicator(
+                                progress = { s.progress }, color = green, modifier = Modifier.fillMaxWidth(),
+                            )
+                            Text(stringResource(R.string.update_downloading, (s.progress * 100).toInt()),
+                                style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp))
+                        }
+                        is UpdateState.Ready -> androidx.compose.material3.Button(
+                            onClick = { install(context, s.apk) },
+                            colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = green, contentColor = androidx.compose.ui.graphics.Color.White),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text(stringResource(R.string.update_install)) }
+                        else -> androidx.compose.material3.Button(
+                            onClick = { downloadAndInstall(update) },
+                            colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = green, contentColor = androidx.compose.ui.graphics.Color.White),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text(stringResource(R.string.update_download_install)) }
+                    }
+                }
+            }
+        }
+        else -> ActionRow(
+            Icons.Rounded.SystemUpdate,
+            stringResource(R.string.update),
+            when (s) {
+                UpdateState.Checking -> stringResource(R.string.update_checking)
+                UpdateState.UpToDate -> stringResource(R.string.update_current_version, BuildConfig.VERSION_NAME)
+                UpdateState.Failed -> stringResource(R.string.update_failed)
+                else -> stringResource(R.string.update_installed_version, BuildConfig.VERSION_NAME)
+            },
+        ) { if (state != UpdateState.Checking) check() }
+    }
+}
+
+/** Opens the system installer; the first time, Android asks to allow Airwave to install apps. */
+private fun install(context: android.content.Context, apk: java.io.File) {
+    val updater = com.andreiculeva.airwave.data.Updater
+    if (!updater.canInstall(context)) {
+        Toast.makeText(context, R.string.update_allow, Toast.LENGTH_LONG).show()
+        updater.openInstallPermission(context)
+    } else {
+        updater.install(context, apk)
+    }
 }
 
 @Composable
