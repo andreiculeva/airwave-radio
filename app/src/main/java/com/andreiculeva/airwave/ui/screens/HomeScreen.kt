@@ -54,7 +54,6 @@ import java.util.Calendar
 fun HomeScreen(contentPadding: PaddingValues, onOpenSettings: () -> Unit, onOpenList: (kind: String, value: String, title: String) -> Unit) {
     val graph = AirwaveApp.graph
     val favorites by graph.library.favorites.collectAsState()
-    val recents by graph.library.recents.collectAsState()
     val player = playerState()
     val favIds = favoriteIds()
     var showAdd by remember { mutableStateOf(false) }
@@ -81,28 +80,6 @@ fun HomeScreen(contentPadding: PaddingValues, onOpenSettings: () -> Unit, onOpen
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (recents.isNotEmpty()) {
-                fullWidth {
-                    SectionHeader(stringResource(R.string.recently_played), stringResource(R.string.clear)) { graph.library.clearRecents() }
-                }
-                fullWidth {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        items(recents.take(15), key = { "r" + it.uuid }) { s ->
-                            val current = player.station?.uuid == s.uuid
-                            StationTile(
-                                s, current, current && player.isPlaying,
-                                onClick = { if (current) graph.player.togglePlay() else graph.player.play(s, recents) },
-                                modifier = Modifier.width(104.dp),
-                                onLongClick = { StationMenu.open(s) },
-                            )
-                        }
-                    }
-                }
-            }
-
             if (favorites.isNotEmpty()) {
                 fullWidth { SectionHeader(stringResource(R.string.favorites)) }
                 items(favorites, key = { "f" + it.uuid }) { s ->

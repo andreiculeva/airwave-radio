@@ -1,5 +1,6 @@
 package com.andreiculeva.airwave.ui.components
 
+import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.rounded.Radio
 import com.andreiculeva.airwave.R
 import androidx.compose.ui.res.stringResource
@@ -286,9 +287,12 @@ fun MiniPlayer(state: PlayerUiState, onOpen: () -> Unit, onToggle: () -> Unit) {
             StationArtwork(station, 48.dp, corner = 12.dp)
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 Text(station.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val context = androidx.compose.ui.platform.LocalContext.current
+                val song = state.streamTitle
                 Text(
-                    state.streamTitle ?: statusLabel(state),
+                    song ?: statusLabel(state),
                     style = MaterialTheme.typography.bodySmall,
+                    modifier = if (song != null) Modifier.clickable { copySong(context, song) } else Modifier,
                     color = if (state.isReconnecting) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )

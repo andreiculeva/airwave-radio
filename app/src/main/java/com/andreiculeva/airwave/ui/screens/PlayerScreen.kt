@@ -177,13 +177,18 @@ fun PlayerScreen(onClose: () -> Unit) {
                 transitionSpec = { fadeIn(tween(300)) togetherWith fadeOut(tween(300)) },
                 label = "title",
             ) { text ->
+                val song = state.streamTitle
                 Text(
                     text,
                     style = MaterialTheme.typography.titleMedium,
                     color = if (state.isReconnecting) Color(0xFFFFB4AB) else onBg.copy(alpha = 0.8f),
                     maxLines = 2, overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth(),
+                    // tap the song name to copy it
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(if (song != null && text == song) Modifier.clickable { com.andreiculeva.airwave.ui.components.copySong(context, song) } else Modifier)
+                        .padding(vertical = 4.dp),
                 )
             }
             Spacer(Modifier.height(10.dp))

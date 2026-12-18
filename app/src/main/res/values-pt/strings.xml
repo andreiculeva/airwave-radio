@@ -121,6 +121,7 @@
     <string name="buffer_seconds">%1$d segundos</string>
     <string name="status_filling">A encher buffer %1$d/%2$d s</string>
     <string name="status_reserve">Em direto · %1$d s de reserva</string>
+    <string name="song_copied">Nome da música copiado</string>
     <string name="recent">Recentes</string>
     <string name="genre_pop">Pop</string>
     <string name="genre_rock">Rock</string>

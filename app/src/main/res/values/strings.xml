@@ -122,6 +122,7 @@
     <string name="buffer_seconds">%1$d seconds</string>
     <string name="status_filling">Filling buffer %1$d/%2$d s</string>
     <string name="status_reserve">Live · %1$d s in reserve</string>
+    <string name="song_copied">Song name copied</string>
     <string name="recent">Recent</string>
     <string name="genre_pop">Pop</string>
     <string name="genre_rock">Rock</string>
