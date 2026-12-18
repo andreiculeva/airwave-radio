@@ -1,9 +1,18 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.plugin.serialization")
 }
+
+// version.properties holds the version; the version code is derived from it (1.2.3 -> 10203)
+val appVersionName: String = Properties().also { props ->
+    rootProject.file("version.properties").inputStream().use { props.load(it) }
+}.getProperty("VERSION_NAME").trim()
+val appVersionCode: Int = appVersionName.split('.').map { part -> Integer.parseInt(part) }
+    .let { (major, minor, patch) -> major * 10_000 + minor * 100 + patch }
 
 // Release signing: provided by CI secrets (see .github/workflows/build.yml).
 // When they are missing, release builds fall back to the debug key so the build never fails.
@@ -21,12 +30,8 @@ android {
         applicationId = "com.andreiculeva.airwave"
         minSdk = 26
         targetSdk = 35
-        // version.properties holds the version; the version code is derived from it (1.2.3 -> 10203)
-        val versionProps = java.util.Properties().apply { rootProject.file("version.properties").inputStream().use { load(it) } }
-        val name = versionProps.getProperty("VERSION_NAME").trim()
-        val (major, minor, patch) = name.split('.').map { it.toInt() }
-        versionCode = major * 10_000 + minor * 100 + patch
-        versionName = name
+        versionCode = appVersionCode
+        versionName = appVersionName
     }
 
     signingConfigs {
