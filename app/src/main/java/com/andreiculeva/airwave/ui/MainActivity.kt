@@ -114,7 +114,6 @@ private data class Tab(val route: String, val label: Int, val icon: ImageVector)
 private val tabs = listOf(
     Tab("home", R.string.home, Icons.Rounded.Home),
     Tab("explore", R.string.explore, Icons.Rounded.Explore),
-    Tab("search", R.string.search, Icons.Rounded.Search),
 )
 
 private fun enc(s: String): String = android.net.Uri.encode(s)
@@ -162,8 +161,8 @@ fun AirwaveRoot() {
                 composable("home") {
                     HomeScreen(padding, onOpenSettings = { nav.navigate("settings") }, onOpenList = openList)
                 }
-                composable("explore") { ExploreScreen(padding, openList, openDirectory) }
-                composable("search") { SearchScreen(padding, openList) }
+                // Explore and search in one page: search bar on top, explore below
+                composable("explore") { SearchScreen(padding, openList, openDirectory) }
                 composable("settings") { SettingsScreen(padding) { nav.popBackStack() } }
                 composable("directory/{type}") { entry ->
                     DirectoryScreen(entry.arguments?.getString("type") ?: "genres", padding, { nav.popBackStack() }, openList)

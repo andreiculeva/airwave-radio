@@ -59,7 +59,11 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SearchScreen(contentPadding: PaddingValues, onOpenList: (kind: String, value: String, title: String) -> Unit) {
+fun SearchScreen(
+    contentPadding: PaddingValues,
+    onOpenList: (kind: String, value: String, title: String) -> Unit,
+    onOpenDirectory: (String) -> Unit,
+) {
     val graph = AirwaveApp.graph
     val player = playerState()
     val favIds = favoriteIds()
@@ -141,27 +145,7 @@ fun SearchScreen(contentPadding: PaddingValues, onOpenList: (kind: String, value
                             }
                         }
                     }
-                    item { SectionHeader(stringResource(R.string.browse_genres)) }
-                    item {
-                        FlowRow(
-                            Modifier.padding(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            FEATURED_GENRES.forEach { genre ->
-                                val label = stringResource(genre.label)
-                                SuggestionChip(
-                                    onClick = { onOpenList("tag", genre.tag, label) },
-                                    label = { Text(label) },
-                                    icon = { Icon(genre.icon, null, Modifier.size(18.dp)) },
-                                )
-                            }
-                        }
-                    }
-                }
-                streamLink != null && (r == null || r.isEmpty() || loading) -> {
-                    item { PlayLinkRow(streamLink!!) }
-                    if (loading) item { LoadingBox() }
-                    r?.let { stationItems(it, player, favIds) }
+                    exploreItems(player, onOpenList, onOpenDirectory)
                 }
                 failed -> item { ErrorBox(stringResource(R.string.search_failed), { attempt++ }) }
                 loading && r == null -> item { LoadingBox() }
@@ -184,9 +168,6 @@ fun SearchScreen(contentPadding: PaddingValues, onOpenList: (kind: String, value
         }
     }
 
-    LaunchedEffect(Unit) {
-        if (query.isEmpty()) runCatching { focus.requestFocus() }
-    }
     // remember what people actually played from
     LaunchedEffect(player.station?.uuid) {
         if (results?.any { it.uuid == player.station?.uuid } == true) commit(query)

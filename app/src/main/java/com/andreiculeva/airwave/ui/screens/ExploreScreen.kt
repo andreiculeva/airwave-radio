@@ -111,44 +111,7 @@ fun ExploreScreen(
             Modifier.fillMaxSize().padding(inner),
             contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + 16.dp),
         ) {
-            item {
-                SectionHeader(stringResource(R.string.popular_in, graph.countryName), stringResource(R.string.see_all)) {
-                    onOpenList("country", graph.countryCode, graph.countryName)
-                }
-                StationCarousel(graph.countryCode, player) { graph.api.search(countryCode = graph.countryCode, limit = 25) }
-            }
-            item {
-                val trending = stringResource(R.string.trending_worldwide)
-                SectionHeader(trending, stringResource(R.string.see_all)) { onOpenList("top", "", trending) }
-                StationCarousel("top", player) { graph.api.top(25) }
-            }
-            item {
-                SectionHeader(stringResource(R.string.genres), stringResource(R.string.all_genres)) { onOpenDirectory("genres") }
-            }
-            items(FEATURED_GENRES.chunked(2)) { row ->
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    row.forEach { genre ->
-                        val label = stringResource(genre.label)
-                        GenreCard(label, genre.icon, Modifier.weight(1f)) { onOpenList("tag", genre.tag, label) }
-                    }
-                    if (row.size == 1) Spacer(Modifier.weight(1f))
-                }
-            }
-            item {
-                SectionHeader(stringResource(R.string.browse_directory))
-                BrowseRow(Icons.Rounded.Public, stringResource(R.string.countries), stringResource(R.string.countries_sub)) { onOpenDirectory("countries") }
-                BrowseRow(Icons.Rounded.Language, stringResource(R.string.languages), stringResource(R.string.languages_sub)) { onOpenDirectory("languages") }
-                BrowseRow(Icons.Rounded.Sell, stringResource(R.string.all_tags), stringResource(R.string.all_tags_sub)) { onOpenDirectory("genres") }
-                Text(
-                    stringResource(R.string.directory_credit),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(20.dp),
-                )
-            }
+            exploreItems(player, onOpenList, onOpenDirectory)
         }
     }
 }
@@ -211,5 +174,52 @@ private fun BrowseRow(icon: ImageVector, title: String, subtitle: String, onClic
             }
             Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+    }
+}
+
+/** The explore page's content, shown under the search bar when nothing is typed. */
+fun androidx.compose.foundation.lazy.LazyListScope.exploreItems(
+    player: PlayerUiState,
+    onOpenList: (kind: String, value: String, title: String) -> Unit,
+    onOpenDirectory: (String) -> Unit,
+) {
+    val graph = AirwaveApp.graph
+    item {
+        SectionHeader(stringResource(R.string.popular_in, graph.countryName), stringResource(R.string.see_all)) {
+            onOpenList("country", graph.countryCode, graph.countryName)
+        }
+        StationCarousel(graph.countryCode, player) { graph.api.search(countryCode = graph.countryCode, limit = 25) }
+    }
+    item {
+        val trending = stringResource(R.string.trending_worldwide)
+        SectionHeader(trending, stringResource(R.string.see_all)) { onOpenList("top", "", trending) }
+        StationCarousel("top", player) { graph.api.top(25) }
+    }
+    item {
+        SectionHeader(stringResource(R.string.genres), stringResource(R.string.all_genres)) { onOpenDirectory("genres") }
+    }
+    items(FEATURED_GENRES.chunked(2)) { row ->
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            row.forEach { genre ->
+                val label = stringResource(genre.label)
+                GenreCard(label, genre.icon, Modifier.weight(1f)) { onOpenList("tag", genre.tag, label) }
+            }
+            if (row.size == 1) Spacer(Modifier.weight(1f))
+        }
+    }
+    item {
+        SectionHeader(stringResource(R.string.browse_directory))
+        BrowseRow(Icons.Rounded.Public, stringResource(R.string.countries), stringResource(R.string.countries_sub)) { onOpenDirectory("countries") }
+        BrowseRow(Icons.Rounded.Language, stringResource(R.string.languages), stringResource(R.string.languages_sub)) { onOpenDirectory("languages") }
+        BrowseRow(Icons.Rounded.Sell, stringResource(R.string.all_tags), stringResource(R.string.all_tags_sub)) { onOpenDirectory("genres") }
+        Text(
+            stringResource(R.string.directory_credit),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(20.dp),
+        )
     }
 }
