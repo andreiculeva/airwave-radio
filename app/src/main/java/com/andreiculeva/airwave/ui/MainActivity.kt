@@ -113,7 +113,7 @@ private data class Tab(val route: String, val label: Int, val icon: ImageVector)
 
 private val tabs = listOf(
     Tab("home", R.string.home, Icons.Rounded.Home),
-    Tab("explore", R.string.explore, Icons.Rounded.Explore),
+    Tab("explore", R.string.search, Icons.Rounded.Search),
 )
 
 private fun enc(s: String): String = android.net.Uri.encode(s)
